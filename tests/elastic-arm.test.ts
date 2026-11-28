@@ -211,7 +211,7 @@ describe('elastic arm pulse', () => {
     expect(shader.vertexShader).toContain('attribute float aArmT;');
     expect(shader.vertexShader).toContain('vArmT = aArmT;');
     expect(shader.fragmentShader).toContain('uniform vec3 uArmPulse;');
-    expect(shader.fragmentShader).toContain('totalEmissiveRadiance += emissive');
+    expect(shader.fragmentShader).toContain('totalEmissiveRadiance += mix(emissive');
     expect(shader.fragmentShader).toContain(
       'diffuseColor.a *= smoothstep(0.200, 0.400, length(vViewPosition));',
     );

@@ -64,7 +64,7 @@ export function applyArmPulse(material: THREE.MeshStandardMaterial): THREE.Vecto
       )
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += emissive * uArmPulse.z * exp(-pow2((vArmT - uArmPulse.x) / max(uArmPulse.y, 1e-4)));',
+        '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += mix(emissive, vec3(1.0), 0.45) * uArmPulse.z * exp(-pow2((vArmT - uArmPulse.x) / max(uArmPulse.y, 1e-4)));',
       );
   };
   material.customProgramCacheKey = () => `${previousKey?.call(material) ?? ''}|arm-pulse`;
