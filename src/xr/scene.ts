@@ -1,14 +1,11 @@
 import type { CartoonHand, PictureDepthView } from '@par/xr-workspace';
 import {
-  applyUIEnvironment,
   countsAsFrame,
   createFrameUpdaters,
-  createHandContact,
   createKeyborbInput,
   createModifierState,
   createRaisedButtonWalls,
   createScalableLabel,
-  createStandardHand,
   createStickRadialNavigation,
   createStickyNoteWidget,
   createUIEnvironment,
@@ -38,7 +35,6 @@ import {
   WRIST_WATCH_PROBE_REACH,
 } from '@par/xr-workspace';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createClipboardBridge } from '../clipboard';
 import type {
   BackgroundMode,
@@ -91,7 +87,7 @@ import {
   type UIPoseName,
 } from '../stores/ui-poses';
 import { type TerminalFiltering, validateTerminalFiltering } from '../terminal/filtering';
-import { paneHeading, processBadge } from '../terminal/lifecycle';
+import { paneHeading } from '../terminal/lifecycle';
 import { terminalKeyLabel } from '../terminal/protocol';
 import type { ToastEnvelope } from '../toast-contract';
 import {
@@ -122,7 +118,6 @@ import {
   layoutBackgroundPicker,
 } from './background-picker';
 import { createBellFeedStore } from './bell-feed';
-import { clusteredRaycast } from './clustered-raycast';
 import {
   type CommandDraft,
   createCommandDraft,
@@ -131,13 +126,15 @@ import {
 } from './command-editor';
 import { createArming } from './controllers/arming';
 import { createClipboard } from './controllers/clipboard';
+import { createHandInput, type DragState } from './controllers/hand-input';
 import { createHierarchyTouchController } from './controllers/hierarchy-touch';
+import { createTerminalPanels } from './controllers/terminal-panels';
+import { createXrSession } from './controllers/xr-session';
 import {
   createDeskBackdrop,
   createDeskWindow,
   DESK_WINDOW_KIND,
   type DeskWindowIntersection,
-  projectDeskPointer,
   setEnvironmentWindowMask,
 } from './desk-window';
 import type { XrEntryMode } from './entry';
@@ -150,7 +147,7 @@ import {
 } from './floor-layout';
 import { createFocusQuadLayer, type FocusQuadLayer, supportsQuadLayers } from './focus-quad-layer';
 import { createFrameCounter } from './fps';
-import { type HandReel, rebaseHandReel, reelOffset, startHandReel } from './hand-reel';
+import { rebaseHandReel, reelOffset } from './hand-reel';
 import type { HierarchyNavigation, HierarchyNavigator } from './hierarchy-navigator';
 import { createHierarchyTouch } from './hierarchy-touch';
 import {
@@ -175,16 +172,10 @@ import type { SceneContext } from './scene-context';
 import { STICKY_NOTE_PIN_OFFSET, stickyNoteSpawnOffset } from './sticky-note';
 import { STREAM_HEALTH_SAMPLE_MS, type StreamLinkInput } from './stream-health';
 import { terminalQualityAtDistance } from './terminal-lod';
-import {
-  createTerminalMaterial,
-  setTerminalBackgroundOpacity,
-  setTerminalMaterialFiltering,
-} from './terminal-material';
-import { createTerminalTexture, type TerminalTexture } from './terminal-texture';
+import { setTerminalMaterialFiltering } from './terminal-material';
+import type { TerminalTexture } from './terminal-texture';
 import {
   createCurvedTerminalGeometry,
-  createTerminalFrameAccentGeometry,
-  createTerminalFrameGeometry,
   getTerminalWarpBounds,
   terminalWarpPoint,
 } from './terminal-warp';
@@ -543,20 +534,6 @@ export interface XrSessionLike {
   end(): Promise<void>;
 }
 
-const POSE_EVENTS = [
-  'selectstart',
-  'selectend',
-  'select',
-  'squeezestart',
-  'squeezeend',
-  'squeeze',
-] as const;
-
-interface EventRoot {
-  addEventListener(type: string, listener: (event: Event) => void): void;
-  removeEventListener(type: string, listener: (event: Event) => void): void;
-}
-
 export interface TerminalPanel {
   id: string;
   surface: TerminalSurface;
@@ -729,7 +706,6 @@ function createObservatory(scene: THREE.Scene): THREE.Group {
   return group;
 }
 
-const COPY_TO_HOST = '\u0000copy-to-host';
 /** pendingPaste target for the picture URL field, which belongs to no terminal. */
 const PICTURE_URL_PASTE = '\u0000picture-url';
 /** Physical editing keys the picture URL field takes besides printable characters. */
@@ -837,7 +813,6 @@ export function createWorkspaceScene(
   const deskEyePositions: THREE.Vector3[] = [];
   const deskEyePositionPool = [new THREE.Vector3(), new THREE.Vector3()];
   let deskWindowOnEntry = false;
-  const panels = new Map<string, TerminalPanel>();
   const widgets = new Map<WidgetKey, Widget>();
   const touchedWidgets = new Set<WidgetKey>();
   const clipboard = createClipboardBridge();
@@ -1004,36 +979,9 @@ export function createWorkspaceScene(
     THREE.Group,
     { grab(object?: THREE.Group): void; release(): void }
   >();
-  const activeHand = (root: THREE.Group): THREE.Group | undefined =>
-    root.userData.inputSourceHand ? handRoots.get(root) : undefined;
-  const controllerListeners: Array<{
-    root: THREE.Group;
-    onSelect: (event: Event) => void;
-    onSelectEnd: (event: Event) => void;
-    onSelectComplete: (event: Event) => void;
-    onSqueeze: (event: Event) => void;
-    onSqueezeEnd: (event: Event) => void;
-    onConnected: (event: Event) => void;
-    onDisconnected: (event: Event) => void;
-    onPoseEvent: () => void;
-  }> = [];
   const tempMatrix = new THREE.Matrix4();
   const reachPosition = new THREE.Vector3();
-  const dragStates = new Map<
-    THREE.Group,
-    {
-      object: THREE.Group;
-      localOffset: THREE.Vector3;
-      relativeRotation: THREE.Quaternion;
-      gamepad?: Gamepad;
-      reel?: HandReel;
-      far: boolean;
-      shoulder: THREE.Vector3;
-      facingPitch?: number;
-      headingYaw?: number;
-      yawRecovering?: boolean;
-    }
-  >();
+  const dragStates = new Map<THREE.Group, DragState>();
   const pairGrabs = new Map<
     THREE.Group,
     {
@@ -1076,13 +1024,6 @@ export function createWorkspaceScene(
         .setY(0);
     return Math.atan2(-forward.x, -forward.z);
   };
-  const manipulationSpace = (controller: THREE.Group): THREE.Object3D => {
-    const hand = activeHand(controller);
-    const joints = hand
-      ? (hand as THREE.Group & { joints?: Record<string, THREE.Object3D> }).joints
-      : undefined;
-    return joints?.wrist ?? controller;
-  };
   // The tracked head: the frame's viewer pose when one arrived, else the XR camera rig.
   const trackedHead = (): THREE.Camera =>
     renderer?.xr.isPresenting ? (xrHeadFromFrame ? xrHead : renderer.xr.getCamera()) : camera;
@@ -1091,25 +1032,7 @@ export function createWorkspaceScene(
     view.updateWorldMatrix(true, false);
     return view.getWorldPosition(new THREE.Vector3());
   };
-  // Reach is the wrist's level distance from an estimated shoulder that follows the head's position
-  // with the head's grab-time heading, so walking carries the object and arm sweeps around the
-  // shoulder leave its depth alone.
-  const SHOULDER_SIDE = 0.18;
   const SHOULDER_REANCHOR = THREE.MathUtils.degToRad(15);
-  const shoulderOffset = (controller: THREE.Group): THREE.Vector3 => {
-    const view = trackedHead();
-    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(
-      view.getWorldQuaternion(new THREE.Quaternion()),
-    );
-    right.y = 0;
-    if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
-    const side = controllerHandedness.get(controller) === 'left' ? -1 : 1;
-    return right.normalize().multiplyScalar(side * SHOULDER_SIDE);
-  };
-  const handReach = (space: THREE.Object3D, shoulder: THREE.Vector3): number => {
-    const offset = space.getWorldPosition(new THREE.Vector3()).sub(headPosition()).sub(shoulder);
-    return Math.hypot(offset.x, offset.z);
-  };
   // A far-held pane rides the ray's heading and pitch only: rolling the forearm would otherwise
   // swing it around the wrist and tilt the text. Near vertical the heading is undefined, so the
   // last good one holds.
@@ -1131,53 +1054,6 @@ export function createWorkspaceScene(
       held,
     };
   };
-  // `far` marks a ray grab; contact grabs and re-captures of a contact grab never reel.
-  const captureGrab = (controller: THREE.Group, object: THREE.Group, far?: boolean): void => {
-    const previous = dragStates.get(controller);
-    const reach = far ?? (previous?.object === object && previous.far);
-    const widgetKeyed = object.userData.widgetKey as WidgetKey | undefined;
-    if (widgetKeyed) touchedWidgets.add(widgetKeyed);
-    if (findWidgetEntry(object.userData.widgetKind)?.multiInstance) {
-      // A grabbed picture or note is user-placed: recenter leaves it, and its slot frees.
-      object.userData.picturePlaced = true;
-      delete object.userData.widgetSlot;
-    }
-    if (object === inputRoot) inputPoseSpawn = null;
-    const space = manipulationSpace(controller);
-    space.updateMatrixWorld(true);
-    object.updateMatrixWorld(true);
-    const rotation = space.getWorldQuaternion(new THREE.Quaternion());
-    const handReel = reach && activeHand(controller);
-    const facing = Boolean(handReel && object.userData.terminalId);
-    const ray = facing
-      ? rayFrame(controller, previous?.object === object ? previous.headingYaw : undefined)
-      : undefined;
-    const objectQuaternion = object.getWorldQuaternion(new THREE.Quaternion());
-    const localOffset = object
-      .getWorldPosition(new THREE.Vector3())
-      .sub(space.getWorldPosition(new THREE.Vector3()))
-      .applyQuaternion((ray ? ray.quaternion.clone() : rotation.clone()).invert());
-    const shoulder = shoulderOffset(controller);
-    const reachNow = handReel ? handReach(space, shoulder) : 0;
-    dragStates.set(controller, {
-      object,
-      localOffset,
-      far: reach,
-      shoulder,
-      // A re-capture keeps reeling even after the object was reeled within the far-grab threshold.
-      reel: !handReel
-        ? undefined
-        : previous?.object === object && previous.reel
-          ? rebaseHandReel(reachNow, localOffset.length())
-          : startHandReel(reachNow, localOffset.length()),
-      relativeRotation: rotation.clone().invert().multiply(objectQuaternion),
-      gamepad: controllerGamepads.get(controller),
-      facingPitch: facing
-        ? new THREE.Euler().setFromQuaternion(objectQuaternion, 'YXZ').x
-        : undefined,
-      headingYaw: ray?.yaw,
-    });
-  };
   const releaseGrab = (controller: THREE.Group): void => {
     const object = dragStates.get(controller)?.object;
     dragStates.delete(controller);
@@ -1187,11 +1063,12 @@ export function createWorkspaceScene(
     if (!pair) return;
     pairGrabs.delete(object);
     for (const remaining of pair.controllers)
-      if (remaining !== controller && dragStates.has(remaining)) captureGrab(remaining, object);
+      if (remaining !== controller && dragStates.has(remaining))
+        handInput.captureGrab(remaining, object);
   };
   const beginPairGrab = (object: THREE.Group, first: THREE.Group, second: THREE.Group): void => {
-    const firstSpace = manipulationSpace(first);
-    const secondSpace = manipulationSpace(second);
+    const firstSpace = handInput.manipulationSpace(first);
+    const secondSpace = handInput.manipulationSpace(second);
     firstSpace.updateMatrixWorld(true);
     secondSpace.updateMatrixWorld(true);
     const a = firstSpace.getWorldPosition(new THREE.Vector3());
@@ -1217,11 +1094,51 @@ export function createWorkspaceScene(
     });
   };
   const availablePanes: PaneDescriptor[] = [];
+  const terminalPanels = createTerminalPanels({
+    scene,
+    renderer: () => renderer,
+    mutableState,
+    accent,
+    uiEnvironment,
+    paneFocus,
+    warpStore,
+    warpKey: (surface: TerminalSurface) => warpKey(surface),
+    filterVersion: () => filterVersion,
+    bellFeed: () => bellFeed,
+    mouseCaptures: () => mouseCaptures,
+    terminalScreens,
+    terminalPoseCache,
+    terminalRestoredPoses,
+    dragStates,
+    disposeObject,
+    updateLabel,
+    inputRoot: () => inputRoot,
+    inputMode: () => inputMode,
+    refreshInputRoot: (mode) => refreshInputRoot(mode),
+    clearInputCapture: () => {
+      clearInputCapture();
+    },
+    clearInputRoot: () => clearInputRoot(),
+    notify: () => notify(),
+    clearArmedPasteForPane: (id) => clipboardCtl.clearArmedPasteForPane(id),
+    cancelTextSelection: (id, draggingOnly) => cancelTextSelection(id, draggingOnly),
+    releaseMouse: (source) => releaseMouse(source),
+    releaseGrab: (controller) => releaseGrab(controller),
+    warpEdit: () => warpEdit,
+    finishWarp: (commit) => finishWarp(commit),
+    syncPanelGrid: (panel, requestFloorCorrection) => syncPanelGrid(panel, requestFloorCorrection),
+    showScrollStrips: (panel) => showScrollStrips(panel),
+    setSelectedVisual: () => setSelectedVisual(),
+    syncFocusQuadLayer: () => syncFocusQuadLayer(),
+    poseViewer: () => poseViewer(),
+    panelSize: { width: PANEL_WIDTH, height: PANEL_HEIGHT },
+    scrollStrip: { width: SCROLL_STRIP_WIDTH, opacity: SCROLL_STRIP_OPACITY },
+  });
   const clipboardCtl = createClipboard({
     bridge: clipboard,
     actions,
     mutableState,
-    panels,
+    panels: terminalPanels.panels,
     availablePanes,
     cue: (kind, source) => cue(kind, source),
     setNotice: (message) => setNotice(message),
@@ -1244,6 +1161,20 @@ export function createWorkspaceScene(
   });
   const controllerGamepads = new Map<THREE.Group, Gamepad>();
   const controllerHandedness = new Map<THREE.Group, string>();
+  const handInput = createHandInput({
+    handRoots,
+    dragStates,
+    touchedWidgets,
+    controllerGamepads,
+    controllerHandedness,
+    inputRoot: () => inputRoot,
+    clearInputPoseSpawn: () => {
+      inputPoseSpawn = null;
+    },
+    trackedHead,
+    headPosition,
+    rayFrame,
+  });
   let cueCount = 0;
   const cue = (kind: UICue, source?: THREE.Group | number | null): void => {
     cueCount++;
@@ -1537,7 +1468,7 @@ export function createWorkspaceScene(
     const labels = { ctrl: 'Ctrl', alt: 'Alt', shift: 'Shift' };
     const active = modifierState.active;
     const locked = modifierState.locked;
-    const roots: THREE.Object3D[] = [...panels.values()]
+    const roots: THREE.Object3D[] = [...terminalPanels.panels.values()]
       .map((panel) => panel.root)
       .concat([...widgets.values()].map((widget) => widget.root));
     if (inputRoot) roots.push(inputRoot);
@@ -1639,7 +1570,7 @@ export function createWorkspaceScene(
     if (typeof source === 'object') mousePresses.delete(source);
     if (!capture) return;
     mouseCaptures.delete(source);
-    const panel = panels.get(capture.id);
+    const panel = terminalPanels.panels.get(capture.id);
     if (panel)
       actions.sendMouse(capture.id, {
         ...capture,
@@ -1660,22 +1591,6 @@ export function createWorkspaceScene(
   const gripActive = (): boolean =>
     heldControllers.size > 0 ||
     [...controllerGamepads.values()].some((pad) => pad.buttons[1]?.pressed);
-  const cellAtUV = (panel: TerminalPanel, uv: THREE.Vector2): { col: number; row: number } => {
-    panel.texture.updateMatrix();
-    const sampled = uv.clone().applyMatrix3(panel.texture.matrix);
-    return {
-      col: THREE.MathUtils.clamp(
-        Math.floor(sampled.x * panel.surface.cols),
-        0,
-        panel.surface.cols - 1,
-      ),
-      row: THREE.MathUtils.clamp(
-        Math.floor((1 - sampled.y) * panel.surface.rows),
-        0,
-        panel.surface.rows - 1,
-      ),
-    };
-  };
   const cancelTextSelection = (id?: string, draggingOnly = false): void => {
     const selection = textSelection;
     if (
@@ -1696,7 +1611,7 @@ export function createWorkspaceScene(
       !target?.uv
     )
       return;
-    const panel = panels.get(target.terminalId);
+    const panel = terminalPanels.panels.get(target.terminalId);
     if (
       !panel ||
       target.object !== panel.screen ||
@@ -1704,7 +1619,7 @@ export function createWorkspaceScene(
     )
       return;
     cancelTextSelection();
-    const cell = cellAtUV(panel, target.uv);
+    const cell = terminalPanels.cellAtUV(panel, target.uv);
     if (!panel.surface.beginSelection?.(cell)) return;
     textSelection = {
       source,
@@ -1720,13 +1635,13 @@ export function createWorkspaceScene(
   const moveTextSelection = (source: THREE.Group, target: InputTarget | null): void => {
     const selection = textSelection;
     if (!selection || selection.source !== source || selection.phase !== 'dragging') return;
-    const panel = panels.get(selection.id);
+    const panel = terminalPanels.panels.get(selection.id);
     if (gripActive() || !panel || (panel.surface.mouseTracking ?? 'none') !== 'none') {
       cancelTextSelection();
       return;
     }
     if (target?.object !== panel.screen || !target.uv) return;
-    const cell = cellAtUV(panel, target.uv);
+    const cell = terminalPanels.cellAtUV(panel, target.uv);
     if (cell.col === selection.last.col && cell.row === selection.last.row) return;
     if (!selection.dragged && !pastDragDeadZone(source, selection.press, cell)) return;
     selection.last = cell;
@@ -1747,7 +1662,7 @@ export function createWorkspaceScene(
     return point ? point.dot(drag.up) : null;
   };
   const startStripScroll = (source: THREE.Group, target: InputTarget): void => {
-    const panel = panels.get(target.terminalId);
+    const panel = terminalPanels.panels.get(target.terminalId);
     const strip = Object.values(panel?.scrollStrips ?? {}).find(
       (candidate) => candidate === target.object,
     );
@@ -1774,7 +1689,7 @@ export function createWorkspaceScene(
   };
   const updateStripScrolls = (): void => {
     for (const [source, drag] of stripScrolls) {
-      const panel = panels.get(drag.id);
+      const panel = terminalPanels.panels.get(drag.id);
       if (
         !panel ||
         !source.visible ||
@@ -1817,7 +1732,7 @@ export function createWorkspaceScene(
     panel.scrollStrips.left.visible = side !== 'right';
   };
   const syncStripOpacity = (): void => {
-    for (const panel of panels.values())
+    for (const panel of terminalPanels.panels.values())
       for (const strip of Object.values(panel.scrollStrips)) {
         const active = [...stripScrolls.values()].some((drag) => drag.strip === strip);
         strip.material.opacity = active ? SCROLL_STRIP_ACTIVE_OPACITY : SCROLL_STRIP_OPACITY;
@@ -1864,7 +1779,7 @@ export function createWorkspaceScene(
     modifiers?: KeyModifiers,
   ): boolean => {
     if (warpEdit || gripActive() || !target?.uv || button < 0 || button > 2) return false;
-    const panel = panels.get(target.terminalId);
+    const panel = terminalPanels.panels.get(target.terminalId);
     if (
       !panel ||
       target.object !== panel.screen ||
@@ -1872,7 +1787,7 @@ export function createWorkspaceScene(
     )
       return false;
     const input: TerminalMouseInput = {
-      ...cellAtUV(panel, target.uv),
+      ...terminalPanels.cellAtUV(panel, target.uv),
       button: button as TerminalMouseInput['button'],
       eventType: 'press',
       modifiers,
@@ -1889,7 +1804,7 @@ export function createWorkspaceScene(
   const moveMouse = (source: THREE.Group | number, target: InputTarget | null): void => {
     const capture = mouseCaptures.get(source);
     if (!capture) return;
-    const panel = panels.get(capture.id);
+    const panel = terminalPanels.panels.get(capture.id);
     if (
       gripActive() ||
       !panel ||
@@ -1901,7 +1816,7 @@ export function createWorkspaceScene(
     }
     if (target?.object !== panel.screen) return;
     if (!target.uv) return;
-    const cell = cellAtUV(panel, target.uv);
+    const cell = terminalPanels.cellAtUV(panel, target.uv);
     if (cell.col === capture.col && cell.row === capture.row) return;
     const press = typeof source === 'object' ? mousePresses.get(source) : undefined;
     if (press) {
@@ -1915,7 +1830,7 @@ export function createWorkspaceScene(
 
   const notify = (): void => {
     if (activePaneLabel) {
-      const panel = panels.get(mutableState.selectedTerminalId ?? '');
+      const panel = terminalPanels.panels.get(mutableState.selectedTerminalId ?? '');
       updateLabel(
         activePaneLabel,
         panel
@@ -2066,7 +1981,7 @@ export function createWorkspaceScene(
     renderer?.setSize(width, height, false);
   };
   const sampleHand = (root: THREE.Group): ReturnType<typeof updateHandInput> | null => {
-    const hand = activeHand(root);
+    const hand = handInput.activeHand(root);
     const state = handInputStates.get(root);
     if (!hand || !state) return null;
     const gesture = updateHandInput(hand, state, root.visible);
@@ -2100,7 +2015,9 @@ export function createWorkspaceScene(
   // How far an index-thumb pinch has closed, 0 open to 1 closed; controllers report 0.
   const pinchProgress = (root: THREE.Group): number => {
     const joints = (
-      activeHand(root) as (THREE.Group & { joints?: Record<string, THREE.Object3D> }) | undefined
+      handInput.activeHand(root) as
+        | (THREE.Group & { joints?: Record<string, THREE.Object3D> })
+        | undefined
     )?.joints;
     const thumb = joints?.['thumb-tip'];
     const index = joints?.['index-finger-tip'];
@@ -2113,7 +2030,7 @@ export function createWorkspaceScene(
     );
   };
   const handSelectionAllowed = (root: THREE.Group): boolean => {
-    if (!activeHand(root)) return true;
+    if (!handInput.activeHand(root)) return true;
     const gesture = sampleHand(root);
     return Boolean(gesture?.tracked && !gesture.pinching && handInputStates.get(root)?.neutral);
   };
@@ -2141,7 +2058,7 @@ export function createWorkspaceScene(
     )
       return undefined;
     if (refresh && renderer) {
-      const hand = activeHand(source);
+      const hand = handInput.activeHand(source);
       const posed = previousRenderTime !== null && handPosedAt.get(source) === previousRenderTime;
       if (hand) {
         if (!sampleHand(source)?.tracked) return undefined;
@@ -2236,7 +2153,7 @@ export function createWorkspaceScene(
     const raysLive = Boolean(keyboard) && !keyboardRaysBlocked;
     let worldFresh = false;
     for (const controller of controllerRoots) {
-      const hand = activeHand(controller);
+      const hand = handInput.activeHand(controller);
       const visual = contactVisual(controller);
       const gesture = hand ? sampleHand(controller) : null;
       if (raysLive && hand && !worldFresh) {
@@ -2284,7 +2201,7 @@ export function createWorkspaceScene(
     radialMenuVisible: () => radialMenu.root.visible,
     warpEditActive: () => warpEdit !== null,
     controllerRoots: () => controllerRoots,
-    activeHand: (controller) => activeHand(controller),
+    activeHand: (controller) => handInput.activeHand(controller),
     sampleHand: (controller) => sampleHand(controller),
     contactVisual: (controller) => contactVisual(controller),
     dragStates,
@@ -2301,7 +2218,7 @@ export function createWorkspaceScene(
     scene,
     panelSize: { width: PANEL_WIDTH, height: PANEL_HEIGHT },
     availablePanes,
-    captureGrab: (controller, object, far) => captureGrab(controller, object, far),
+    captureGrab: (controller, object, far) => handInput.captureGrab(controller, object, far),
     disposeObject,
     handTrackingLost,
     cue: (kind, source) => cue(kind, source),
@@ -2309,7 +2226,7 @@ export function createWorkspaceScene(
     paneFocusActiveId: () => paneFocus.activeId,
     endFocusMode: (immediate) => endFocusMode(immediate),
     actions,
-    panels,
+    panels: terminalPanels.panels,
     restoreTerminalPose: (id, pose) => restoreTerminalPose(id, pose),
     rememberTerminalPlacements: () => rememberTerminalPlacements(),
   });
@@ -2320,7 +2237,7 @@ export function createWorkspaceScene(
     let roots: THREE.Group[];
     if (radialMenu.root.visible) roots = radialMenu.interactive ? [radialMenu.root] : [];
     else
-      roots = [...panels.values()]
+      roots = [...terminalPanels.panels.values()]
         .filter(isPanelShown)
         .map((panel) => panel.root)
         .concat(
@@ -2401,7 +2318,7 @@ export function createWorkspaceScene(
     if (!widgetChannels.streamLinks.hasSubscribers()) return;
     const links: StreamLinkInput[] = [];
     const pingAt = performance.now();
-    for (const [paneId, panel] of panels) {
+    for (const [paneId, panel] of terminalPanels.panels) {
       const { surface } = panel;
       surface.pingLink?.(pingAt);
       const { pane } = surface;
@@ -2531,7 +2448,7 @@ export function createWorkspaceScene(
       camera: trackedHead(),
       hud: hudRoot,
       pane: (paneId) => {
-        const panel = panels.get(paneId ?? mutableState.selectedTerminalId ?? '');
+        const panel = terminalPanels.panels.get(paneId ?? mutableState.selectedTerminalId ?? '');
         return panel && isPanelShown(panel) ? { object: panel.root, top: panel.height / 2 } : null;
       },
     });
@@ -2542,7 +2459,7 @@ export function createWorkspaceScene(
       if (saved && hudRoot)
         applyUIPose(hudRoot, saved, hudRoot.userData.scaleLimits as [number, number]);
       for (const [id, pose] of terminalRestoredPoses) {
-        const panel = panels.get(id);
+        const panel = terminalPanels.panels.get(id);
         if (panel) applyUIPose(panel.root, pose, [0.3, 1.8], 100);
       }
       poseRestorePending = false;
@@ -2551,7 +2468,7 @@ export function createWorkspaceScene(
     if (widgetRestorePending) restoreWidgetsOnce();
 
     const nowMs = Date.now();
-    const focusedPanel = panels.get(mutableState.focusedTerminalId ?? '');
+    const focusedPanel = terminalPanels.panels.get(mutableState.focusedTerminalId ?? '');
     const focusedCwd = focusedPanel
       ? focusedPanel.surface.cwd || rosterDirectories.get(focusedPanel.id) || null
       : null;
@@ -2585,7 +2502,7 @@ export function createWorkspaceScene(
           visual?.hide();
           continue;
         }
-        const hand = activeHand(controller);
+        const hand = handInput.activeHand(controller);
         if (hand) {
           const gesture = sampleHand(controller);
           if (!gesture?.tracked) {
@@ -2635,7 +2552,8 @@ export function createWorkspaceScene(
           cancelTextSelection();
       }
       for (const controller of controllerRoots) {
-        if (!activeHand(controller) || !handVisuals.get(controller)?.root.visible) continue;
+        if (!handInput.activeHand(controller) || !handVisuals.get(controller)?.root.visible)
+          continue;
         const pinching = handInputStates.get(controller)?.pinching;
         if (pinching && !heldControllers.has(controller)) handGrabActions.get(controller)?.grab();
         else if (!pinching && heldControllers.has(controller))
@@ -2713,7 +2631,7 @@ export function createWorkspaceScene(
       mutableState.fps = fps;
       if (fpsLabel) updateLabel(fpsLabel, `FPS ${fps}`);
       let shownPanes = 0;
-      for (const panel of panels.values()) if (isPanelShown(panel)) shownPanes += 1;
+      for (const panel of terminalPanels.panels.values()) if (isPanelShown(panel)) shownPanes += 1;
       const sample = {
         fps,
         worstFrameMs: perfWorstFrameMs,
@@ -2729,7 +2647,7 @@ export function createWorkspaceScene(
     }
     if (inputMode === 'terminal' && inputRoot) {
       const surface = mutableState.inputTargetId
-        ? panels.get(mutableState.inputTargetId)?.surface
+        ? terminalPanels.panels.get(mutableState.inputTargetId)?.surface
         : undefined;
       const status = inputRoot.getObjectByName('terminal-grid-status') as THREE.Mesh | undefined;
       if (status && surface)
@@ -2827,7 +2745,7 @@ export function createWorkspaceScene(
           finishWarp(false);
         else if (controller) {
           const pad = controllerGamepads.get(controller);
-          const panel = panels.get(warpEdit.id);
+          const panel = terminalPanels.panels.get(warpEdit.id);
           if (pad && panel) {
             const index = pad.axes.length >= 4 ? 2 : 0;
             const x = pad.axes[index] ?? 0;
@@ -2881,9 +2799,13 @@ export function createWorkspaceScene(
           }
           continue;
         }
-        const panel = target?.terminalId ? panels.get(target.terminalId) : undefined;
+        const panel = target?.terminalId ? terminalPanels.panels.get(target.terminalId) : undefined;
         if (panel && target?.uv && target.object === panel.screen) {
-          actions.scrollTerminal(panel.id, Math.sign(axis) * 3, cellAtUV(panel, target.uv));
+          actions.scrollTerminal(
+            panel.id,
+            Math.sign(axis) * 3,
+            terminalPanels.cellAtUV(panel, target.uv),
+          );
           scrollDue.set(controller, time + 160 / Math.abs(axis));
         }
       }
@@ -2952,8 +2874,8 @@ export function createWorkspaceScene(
     if (pokeSources.size) gazeInputState = { candidateId: null, emphasizedId: null, since: time };
     for (const [object, pair] of pairGrabs) {
       const [first, second] = pair.controllers;
-      const firstSpace = manipulationSpace(first);
-      const secondSpace = manipulationSpace(second);
+      const firstSpace = handInput.manipulationSpace(first);
+      const secondSpace = handInput.manipulationSpace(second);
       firstSpace.updateMatrixWorld(true);
       secondSpace.updateMatrixWorld(true);
       const a = firstSpace.getWorldPosition(new THREE.Vector3());
@@ -2984,7 +2906,9 @@ export function createWorkspaceScene(
           ? Math.sign(firstTwist) * Math.min(Math.abs(firstTwist), Math.abs(secondTwist))
           : 0;
       const deadZone =
-        activeHand(first) || activeHand(second) ? HAND_PAIR_ROLL_DEAD_ZONE : PAIR_ROLL_DEAD_ZONE;
+        handInput.activeHand(first) || handInput.activeHand(second)
+          ? HAND_PAIR_ROLL_DEAD_ZONE
+          : PAIR_ROLL_DEAD_ZONE;
       const roll = Math.sign(twist) * Math.max(0, Math.abs(twist) - deadZone);
       if (roll) rotation.multiply(new THREE.Quaternion().setFromAxisAngle(pair.direction, roll));
       object.position.copy(pair.position).add(a.add(b).multiplyScalar(0.5).sub(pair.midpoint));
@@ -2996,7 +2920,7 @@ export function createWorkspaceScene(
     }
     for (const [controller, drag] of dragStates) {
       if (pairGrabs.has(drag.object)) continue;
-      const space = manipulationSpace(controller);
+      const space = handInput.manipulationSpace(controller);
       space.updateMatrixWorld(true);
       const controllerPosition = new THREE.Vector3().setFromMatrixPosition(space.matrixWorld);
       const controllerQuaternion = space.getWorldQuaternion(new THREE.Quaternion());
@@ -3025,19 +2949,22 @@ export function createWorkspaceScene(
             );
         }
       }
-      if (drag.reel && activeHand(controller)) {
+      if (drag.reel && handInput.activeHand(controller)) {
         // Turning carries the shoulder around with the head; re-anchor it in steps too small to
         // pass the dead zone, rebasing so the held object stays put.
-        const shoulder = shoulderOffset(controller);
+        const shoulder = handInput.shoulderOffset(controller);
         if (shoulder.angleTo(drag.shoulder) > SHOULDER_REANCHOR) {
-          const rebased = rebaseHandReel(handReach(space, shoulder), drag.localOffset.length());
+          const rebased = rebaseHandReel(
+            handInput.handReach(space, shoulder),
+            drag.localOffset.length(),
+          );
           if (rebased) {
             drag.shoulder = shoulder;
             drag.reel = rebased;
           }
         }
         const length = drag.localOffset.length();
-        const wanted = reelOffset(drag.reel, handReach(space, drag.shoulder));
+        const wanted = reelOffset(drag.reel, handInput.handReach(space, drag.shoulder));
         drag.localOffset.setLength(
           THREE.MathUtils.lerp(length, wanted, 1 - Math.exp(-12 * Math.max(0, deltaSeconds))),
         );
@@ -3094,7 +3021,7 @@ export function createWorkspaceScene(
         renderGazeId = (hit?.object.parent?.userData.terminalId as string | undefined) ?? null;
       }
       mutableState.renderGazeTerminalId = renderGazeId;
-      for (const panel of panels.values()) {
+      for (const panel of terminalPanels.panels.values()) {
         const distance = panel.screen.getWorldPosition(fidelityPosition).distanceTo(fidelityEye);
         const inRange = distance <= mutableState.filtering.gazeMaxDistance;
         if (panel.id === renderGazeId && inRange) panel.filterGazeAt = time;
@@ -3140,7 +3067,7 @@ export function createWorkspaceScene(
       }
     } else if (lodWasPresenting) {
       mutableState.renderGazeTerminalId = null;
-      for (const panel of panels.values()) {
+      for (const panel of terminalPanels.panels.values()) {
         panel.renderQuality = 'full';
         panel.pendingQuality = null;
         panel.gazeSince = null;
@@ -3160,7 +3087,7 @@ export function createWorkspaceScene(
       raycaster.set(origin, direction);
       const hit = intersectVisible(
         raycaster,
-        [...panels.values()]
+        [...terminalPanels.panels.values()]
           .map((panel) => panel.root)
           .concat(inputRoot ? [inputRoot] : [])
           .concat([...widgets.values()].map((widget) => widget.root)),
@@ -3325,7 +3252,7 @@ export function createWorkspaceScene(
       (inputRoot.userData.keyborbGlyphs as KeyborbGlyphs | undefined)?.update();
     }
     observatory.rotation.y = time * 0.00001;
-    for (const panel of panels.values()) panel.surface.flush?.();
+    for (const panel of terminalPanels.panels.values()) panel.surface.flush?.();
     if (frame && focusQuadPending && !paneFocus.moving) syncFocusQuadLayer();
     if (frame && focusQuadLayer) {
       focusQuadLayer.notifyCanvasResized();
@@ -3355,11 +3282,12 @@ export function createWorkspaceScene(
     if (warpEdit || renderer?.xr.isPresenting || !setPointerRay(event as unknown as PointerEvent))
       return;
     const target = targetFromRay();
-    const panel = target?.terminalId ? panels.get(target.terminalId) : undefined;
+    const panel = target?.terminalId ? terminalPanels.panels.get(target.terminalId) : undefined;
     if (!panel || target?.object !== panel.screen || !target.uv) return;
     const unit = event.deltaMode === 1 ? 1 : event.deltaMode === 2 ? panel.surface.rows : 1 / 40;
     const lines = Math.sign(event.deltaY) * Math.max(1, Math.round(Math.abs(event.deltaY) * unit));
-    if (actions.scrollTerminal(panel.id, lines, cellAtUV(panel, target.uv))) event.preventDefault();
+    if (actions.scrollTerminal(panel.id, lines, terminalPanels.cellAtUV(panel, target.uv)))
+      event.preventDefault();
   };
   canvas.addEventListener('wheel', onWheel, { passive: false });
   canvas.addEventListener('pointerdown', onPointerDown);
@@ -3378,7 +3306,7 @@ export function createWorkspaceScene(
   };
   const onContextRestored = (): void => {
     if (mutableState.notice === CONTEXT_LOST_NOTICE) setNotice(null);
-    for (const panel of panels.values()) panel.texture.needsUpdate = true;
+    for (const panel of terminalPanels.panels.values()) panel.texture.needsUpdate = true;
     syncFocusQuadLayer();
   };
   if (renderer) {
@@ -3387,7 +3315,7 @@ export function createWorkspaceScene(
   }
 
   const setSelectedVisual = (): void => {
-    for (const panel of panels.values()) {
+    for (const panel of terminalPanels.panels.values()) {
       const selected = panel.id === mutableState.selectedTerminalId;
       panel.frame.material.emissiveIntensity = selected ? SELECTED_FRAME_GLOW : 0;
       panel.frameAccent.material.color.setHex(selected ? 0xffffff : accent.hex);
@@ -3857,9 +3785,9 @@ export function createWorkspaceScene(
   // A grip can record a gamepad for a hand source, so only a non-hand gamepad means controllers.
   // Null while neither is tracked, so a brief tracking loss does not move spawned surfaces.
   const definiteInputKind = (): InputKind | null => {
-    if (controllerRoots.some((root) => !activeHand(root) && controllerGamepads.has(root)))
+    if (controllerRoots.some((root) => !handInput.activeHand(root) && controllerGamepads.has(root)))
       return 'controller';
-    return controllerRoots.some((root) => activeHand(root)) ? 'hand' : null;
+    return controllerRoots.some((root) => handInput.activeHand(root)) ? 'hand' : null;
   };
   const HAND_KEYBOARD_OFFSET = new THREE.Vector3(0, -0.4, -0.45);
   const HAND_KEYBOARD_TILT = THREE.MathUtils.degToRad(-30);
@@ -3945,7 +3873,7 @@ export function createWorkspaceScene(
       keyboardPoseRestored = true;
     }
     for (const controller of grabbedControllers) {
-      captureGrab(controller, inputRoot);
+      handInput.captureGrab(controller, inputRoot);
     }
     if (previousPair) beginPairGrab(inputRoot, ...previousPair.controllers);
     const panel = PANELS[mode];
@@ -4261,7 +4189,7 @@ export function createWorkspaceScene(
   };
   const scaleSelectedPanel = (direction: number): void => {
     const selected = mutableState.selectedTerminalId;
-    const panel = selected ? panels.get(selected) : undefined;
+    const panel = selected ? terminalPanels.panels.get(selected) : undefined;
     if (panel) resizePanel(panel, direction);
   };
   const handleInputTarget = (hit: THREE.Object3D): boolean => {
@@ -4392,7 +4320,8 @@ export function createWorkspaceScene(
         if (choice === 'keyboard') toggleKeyboard();
         else if (choice === 'focus') toggleFocusMode(radialTargetId ?? undefined);
         else if (choice === 'warp') {
-          if (radialController && activeHand(radialController)) showInput('warp', radialController);
+          if (radialController && handInput.activeHand(radialController))
+            showInput('warp', radialController);
           else startWarp(radialTargetId, radialController);
         } else if (choice !== 'cancel') showInput(choice === 'layout' ? 'arrange' : choice);
         notify();
@@ -4577,7 +4506,7 @@ export function createWorkspaceScene(
   };
   const targetFromRay = (): InputTarget | null => {
     let reach = CONTROLLER_RAY_LENGTH;
-    for (const panel of panels.values()) {
+    for (const panel of terminalPanels.panels.values()) {
       panel.root.getWorldPosition(reachPosition);
       reach = Math.max(
         reach,
@@ -4596,7 +4525,9 @@ export function createWorkspaceScene(
       reach = Math.max(reach, raycaster.ray.origin.distanceTo(reachPosition) + 3 * root.scale.x);
     }
     raycaster.far = Math.min(camera.far, reach);
-    const targets = [...panels.values()].filter(isPanelShown).map((panel) => panel.root);
+    const targets = [...terminalPanels.panels.values()]
+      .filter(isPanelShown)
+      .map((panel) => panel.root);
     if (inputRoot) targets.push(inputRoot);
     if (hudRoot) targets.push(hudRoot);
     targets.push(messageToasts.root);
@@ -4751,338 +4682,92 @@ export function createWorkspaceScene(
     if (!startMouse(controller, target, 0, modifiers)) startTextSelection(controller, target);
     showHover(null);
   };
-  const setupControllers = (): void => {
-    if (!renderer) return;
-    for (let i = 0; i < 2; i += 1) {
-      const root = renderer.xr.getController(i);
-      const rayLine = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(0, 0, 0),
-          new THREE.Vector3(0, 0, -CONTROLLER_RAY_LENGTH),
-        ]),
-        new THREE.LineBasicMaterial({ color: accent.hex, transparent: true, opacity: 0.65 }),
-      );
-      rayLine.raycast = () => undefined;
-      const contact = new THREE.Mesh(
-        new THREE.SphereGeometry(CURSOR_RADIUS, 8, 6),
-        new THREE.MeshBasicMaterial({ color: accent.hex }),
-      );
-      contact.raycast = () => undefined;
-      contact.visible = false;
-      const offset = new THREE.Vector3();
-      const active = { value: false };
-      deskPointers.set(root, { offset, active });
-      projectDeskPointer(rayLine.material, deskWindowViewer, offset, active, true);
-      projectDeskPointer(contact.material, deskWindowViewer, offset, active, false);
-      root.add(rayLine, contact);
-      pointerParts.push(rayLine, contact);
-      const onSelect = (): void => {
-        if (!root.visible || disconnectedControllers.has(root) || gripActive()) return;
-        if (activeHand(root) && mutableState.keyborbEnabled) {
-          if (!sampleHand(root)?.tracked) return;
-          const blocked = suppressKeyboardRays();
-          const target = blocked ? null : targetFromController(root);
-          if (
-            !priorityHandActions.has(String(getAction(target?.object)?.type)) &&
-            (target?.object?.userData.keyborb || keyborbInput.near(root) || blocked)
-          ) {
-            const mode = inputMode;
-            const targetId = mutableState.inputTargetId;
-            updateKeyborbInput(0);
-            if (mode !== inputMode || targetId !== mutableState.inputTargetId) return;
-            const key = keyborbInput.nativePress(
-              root,
-              target?.object?.userData.keyborb ? (target.object as THREE.Mesh) : null,
-            );
-            if (key?.userData.modifier) pressKeyborb(root, key);
-            else if (key) showHover(null);
-            return;
-          }
-        }
-        if (!activeHand(root) && suppressKeyboardRays()) {
-          const key = keyborbInput.hovered(root);
-          if (key) pressKeyborb(root, key, false);
-          return;
-        }
-        if (!handSelectionAllowed(root)) return;
-        if (!root.visible || suppressKeyboardRays()) return;
-        if (
-          heldControllers.has(root) ||
-          controllerGamepads.get(root)?.buttons[1]?.pressed ||
-          disconnectedControllers.has(root)
-        )
-          return;
-        const pressedAction = getAction(targetFromController(root)?.object)?.type;
-        if (pressedAction === 'pasteClipboard')
-          pendingPaste.set(
-            root,
-            inputMode === 'picture-url'
-              ? PICTURE_URL_PASTE
-              : (mutableState.inputTargetId ?? mutableState.selectedTerminalId),
-          );
-        else if (pressedAction === 'copyToHost') pendingPaste.set(root, COPY_TO_HOST);
-        onControllerSelect(root);
-      };
-      const onSelectEnd = (): void => {
-        const lost = Boolean(activeHand(root) && !sampleHand(root)?.tracked);
-        // The headset can report the release during a tracking gap while Keyborb still holds the key.
-        if (keyborbInput.nativeRelease(root)) {
-          const key = keyborbInput.commit(root);
-          if (key && keyborbKeyboard()) commitKeyborb(root, key);
-          pokeSources.delete(root);
-          modifierPresses.delete(root);
-        }
-        stripScrolls.delete(root);
-        if (lost) return;
-        pendingPaste.delete(root);
-        if (!pokeSources.has(root)) modifierPresses.delete(root);
-        if (mouseCaptures.has(root) && !gripActive()) {
-          moveMouse(root, targetFromController(root));
-        }
-        releaseMouse(root);
-        // A cancelled XR gesture emits selectend without the user-activation select event.
-        if (textSelection?.source === root && textSelection.phase === 'dragging')
-          cancelTextSelection();
-      };
-      const onSelectComplete = (): void => {
-        if (!handSelectionAllowed(root)) return;
-        if (!root.visible || suppressKeyboardRays()) return;
-        if (pendingPaste.has(root)) {
-          const id = pendingPaste.get(root);
-          pendingPaste.delete(root);
-          if (id === COPY_TO_HOST) {
-            if (
-              !gripActive() &&
-              !disconnectedControllers.has(root) &&
-              getAction(targetFromController(root)?.object)?.type === 'copyToHost'
-            )
-              void clipboardCtl.copyQuestToHost(root);
-            return;
-          }
-          if (
-            !gripActive() &&
-            !disconnectedControllers.has(root) &&
-            id &&
-            getAction(targetFromController(root)?.object)?.type === 'pasteClipboard'
-          )
-            void clipboardCtl.pasteClipboard(id, root);
-          return;
-        }
-        copyTextSelection(root);
-      };
-      const onSqueeze = (event: Event, contactObject?: THREE.Group): void => {
-        if (activeHand(root) && !sampleHand(root)?.pinching) return;
-        if (
-          !root.visible ||
-          disconnectedControllers.has(root) ||
-          (heldControllers.has(root) && !contactGripArmed.has(root))
-        )
-          return;
-        const wasNearKeyboard = suppressKeyboardRays();
-        const oldInputRoot = inputRoot;
-        resetHandContact(root, true, true);
-        if (contactObject && contactObject === oldInputRoot) contactObject = inputRoot ?? undefined;
-        contactObject ??= contactGripTarget(root) ?? undefined;
-        pendingPaste.delete(root);
-        releaseAllMouse();
-        modifierPresses.clear();
-        heldControllers.add(root);
-        if (radialMenu.root.visible && !radialMenu.interactive) return;
-        const target = contactObject || wasNearKeyboard ? null : targetFromController(root);
-        const hierarchy = hierarchyTouchCtl.hierarchyGrab(root, contactObject, target);
-        if (hierarchy.pane) {
-          contactGripArmed.delete(root);
-          hierarchyTouchCtl.startPanePull(root, hierarchy.pane, Boolean(target?.object));
-          cue('grab', root);
-          return;
-        }
-        let object: THREE.Group | null =
-          contactObject ?? (hierarchy.tree ? (inputRoot ?? null) : null);
-        if (
-          !object &&
-          target &&
-          target.kind === 'keyboard' &&
-          inputRoot &&
-          target.object &&
-          inputRoot.getObjectById(target.object.id)
-        )
-          object = inputRoot;
-        else if (!object && target?.object && radialMenu.root.getObjectById(target.object.id))
-          object = radialMenu.root;
-        else if (!object && hudRoot && target?.object && hudRoot.getObjectById(target.object.id))
-          object = hudRoot;
-        else if (!object && widgetOwning(target?.object)) {
-          object = widgetOwning(target?.object)?.[1].root ?? null;
-        } else if (!object && target?.terminalId && target.object) {
-          const panel = panels.get(target.terminalId);
-          if (panel?.root.getObjectById(target.object.id)) object = panel.root;
-        }
-        if (!object) {
-          contactGripArmed.add(root);
-          return;
-        }
-        contactGripArmed.delete(root);
-        paneFocus.cancelMotion(object);
-        if (object.userData.terminalId) selectTerminal(object.userData.terminalId as string);
-        const other = [...dragStates.entries()].find(
-          ([controller, drag]) => controller !== root && drag.object === object,
-        )?.[0];
-        if (!controllerGamepads.has(root)) {
-          const gamepad = (event as Event & { data?: { gamepad?: Gamepad } }).data?.gamepad;
-          if (gamepad) controllerGamepads.set(root, gamepad);
-        }
-        captureGrab(root, object, !contactObject && Boolean(target?.object));
-        cue('grab', root);
-        if (other) {
-          captureGrab(other, object);
-          beginPairGrab(object, other, root);
-        }
-      };
-      const onSqueezeEnd = (): void => {
-        contactGripArmed.delete(root);
-        const object = dragStates.get(root)?.object;
-        heldControllers.delete(root);
-        releaseGrab(root);
-        if (object && hierarchyTouchCtl.isPanePull(object)) {
-          hierarchyTouchCtl.finishPanePull(root, object);
-          return;
-        }
-        if (object) cue('release', root);
-        if (object && ![...dragStates.values()].some((drag) => drag.object === object)) {
-          if (object === hudRoot) saveUIPose('hud', object);
-          else if (object === inputRoot && isTypingMode(inputMode)) saveKeyboardPose(object);
-          if (object.userData.terminalId) rememberTerminalPlacements();
-          if (object.userData.widgetKey) {
-            const kind = object.userData.widgetKey as WidgetKey;
-            const widget = widgets.get(kind);
-            if (widget) saveWidgetPose(kind, widget);
-          }
-        }
-      };
-      const onConnected = (event: Event): void => {
-        onDisconnected();
-        handTrackingLost.delete(root);
-        handInputStates.set(root, { pinching: false, neutral: false, tracked: false });
-        disconnectedControllers.delete(root);
-        rayLine.visible = true;
-        const data = (
-          event as Event & { data?: { gamepad?: Gamepad; handedness?: string; hand?: unknown } }
-        ).data;
-        const gamepad = data?.hand ? undefined : data?.gamepad;
-        root.userData.inputSourceHand = data?.hand;
-        controllerHandedness.set(root, data?.handedness ?? 'none');
-        if (gamepad?.buttons[4]?.pressed) radialButtonDown.add(root);
-        else radialButtonDown.delete(root);
-        if (gamepad?.buttons[5]?.pressed) focusButtonDown.add(root);
-        else focusButtonDown.delete(root);
-        if (gamepad) controllerGamepads.set(root, gamepad);
-        syncKeyborb();
-      };
-      const onDisconnected = (): void => {
-        resetHandContact(root);
-        contactGripArmed.delete(root);
-        if (controllerHandedness.get(root) === 'right') wristWatch.setVisible(false);
-        wristWatch.updateTouch(null);
-        handVisuals.get(root)?.hide();
-        delete root.userData.inputSourceHand;
-        handTrackingLost.delete(root);
-        handInputStates.set(root, { pinching: false, neutral: false, tracked: false });
-        pendingPaste.delete(root);
-        if (textSelection?.source === root) cancelTextSelection(undefined, true);
-        if (warpEdit?.controller === root) finishWarp(false);
-        releaseMouse(root);
-        modifierPresses.delete(root);
-        radialButtonDown.delete(root);
-        disconnectedControllers.add(root);
-        heldControllers.delete(root);
-        rayLine.visible = false;
-        contact.visible = false;
-        controllerGamepads.delete(root);
-        controllerHandedness.delete(root);
-        focusButtonDown.delete(root);
-        releaseGrab(root);
-        recenterSince = null;
-        const previous = hoveredByController.get(root);
-        hoveredByController.delete(root);
-        if (previous && ![...hoveredByController.values()].includes(previous)) {
-          const material = (previous as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined;
-          const modifier = previous.userData.modifier as keyof KeyModifiers | undefined;
-          if (material?.color)
-            material.color.setHex(
-              (modifier && modifierState.active[modifier]) || previous.userData.activeState
-                ? accent.hex
-                : 0xffffff,
-            );
-        }
-        root.userData.rayDistance = 0;
-        syncKeyborb();
-      };
-      const eventRoot = root as unknown as EventRoot;
-      const onPoseEvent = (): void => {
-        handPosedAt.delete(root);
-      };
-      // Registered first so every handler below sees the event's fresh hand pose.
-      for (const type of POSE_EVENTS) eventRoot.addEventListener(type, onPoseEvent);
-      eventRoot.addEventListener('selectstart', onSelect);
-      eventRoot.addEventListener('selectend', onSelectEnd);
-      eventRoot.addEventListener('select', onSelectComplete);
-      eventRoot.addEventListener('squeezestart', onSqueeze);
-      const onNativeSqueezeEnd = (): void => {
-        if (activeHand(root) && sampleHand(root)?.pinching) return;
-        onSqueezeEnd();
-      };
-      eventRoot.addEventListener('squeezeend', onNativeSqueezeEnd);
-      eventRoot.addEventListener('connected', onConnected);
-      eventRoot.addEventListener('disconnected', onDisconnected);
-      controllerRoots.push(root);
-      controllerListeners.push({
-        root,
-        onSelect,
-        onSelectEnd,
-        onSelectComplete,
-        onSqueeze,
-        onSqueezeEnd: onNativeSqueezeEnd,
-        onConnected,
-        onDisconnected,
-        onPoseEvent,
-      });
-      scene.add(root);
-      handGrabActions.set(root, {
-        grab: (object) => onSqueeze(new Event('squeezestart'), object),
-        release: onSqueezeEnd,
-      });
-      handContacts.set(root, createHandContact());
-      keyboardProximity.set(root, createHandContact());
-      const visual = createStandardHand({ armNearFade: ARM_NEAR_FADE });
-      visual.setColor(mutableState.handColor || null, mutableState.armColor || null);
-      handVisuals.set(root, visual);
-      scene.add(visual.root);
-      if (typeof renderer.xr.getControllerGrip === 'function') {
-        const grip = renderer.xr.getControllerGrip(i);
-        controllerGrips.set(root, grip);
-        scene.add(grip);
-      }
-      if (typeof renderer.xr.getHand === 'function') {
-        const hand = renderer.xr.getHand(i);
-        handRoots.set(root, hand);
-        handInputStates.set(root, { pinching: false, neutral: false, tracked: false });
-        scene.add(hand);
-      }
-    }
-  };
-  setupControllers();
-  const syncPanelFrame = (panel: TerminalPanel): void => {
-    const span = {
-      width: panel.width,
-      height: panel.height,
-      radians: THREE.MathUtils.degToRad(Math.max(0, panel.geometryCurvature)),
-    };
-    const options = { chin: mutableState.windowPreferences.frameChin };
-    panel.frame.geometry.dispose();
-    panel.frame.geometry = createTerminalFrameGeometry(span, options);
-    panel.frameAccent.geometry.dispose();
-    panel.frameAccent.geometry = createTerminalFrameAccentGeometry(span, options);
-  };
+  const xrSession = createXrSession({
+    scene,
+    renderer: () => renderer,
+    rayLength: CONTROLLER_RAY_LENGTH,
+    cursorRadius: CURSOR_RADIUS,
+    armNearFade: ARM_NEAR_FADE,
+    mutableState,
+    accent,
+    modifierState,
+    deskWindowViewer,
+    radialMenu,
+    wristWatch,
+    paneFocus,
+    keyborbInput,
+    handInput,
+    hierarchyTouchCtl,
+    clipboardCtl,
+    terminalPanels,
+    deskPointers,
+    pointerParts,
+    controllerRoots,
+    controllerGrips,
+    controllerGamepads,
+    controllerHandedness,
+    handRoots,
+    handVisuals,
+    handInputStates,
+    handTrackingLost,
+    handGrabActions,
+    handContacts,
+    keyboardProximity,
+    handPosedAt,
+    priorityHandActions,
+    contactGripArmed,
+    pokeSources,
+    modifierPresses,
+    stripScrolls,
+    pendingPaste,
+    mouseCaptures,
+    heldControllers,
+    disconnectedControllers,
+    focusButtonDown,
+    radialButtonDown,
+    hoveredByController,
+    dragStates,
+    widgets,
+    inputRoot: () => inputRoot,
+    inputMode: () => inputMode,
+    hudRoot: () => hudRoot,
+    textSelection: () => textSelection,
+    warpEdit: () => warpEdit,
+    setRecenterSince: (value) => {
+      recenterSince = value;
+    },
+    disposeObject,
+    gripActive,
+    sampleHand,
+    suppressKeyboardRays,
+    handSelectionAllowed,
+    targetFromController,
+    onControllerSelect,
+    copyTextSelection,
+    moveMouse,
+    releaseMouse,
+    cancelTextSelection,
+    releaseAllMouse,
+    cue,
+    selectTerminal: (id) => selectTerminal(id),
+    beginPairGrab,
+    releaseGrab,
+    saveUIPose,
+    saveKeyboardPose,
+    saveWidgetPose,
+    rememberTerminalPlacements: () => rememberTerminalPlacements(),
+    finishWarp: (commit) => finishWarp(commit),
+    syncKeyborb,
+    resetHandContact,
+    contactGripTarget,
+    keyborbKeyboard,
+    updateKeyborbInput,
+    pressKeyborb,
+    commitKeyborb,
+    showHover,
+    widgetOwning,
+    pictureUrlPasteToken: PICTURE_URL_PASTE,
+  });
   const syncPanelGrid = (panel: TerminalPanel, requestFloorCorrection = true): void => {
     const width = (PANEL_WIDTH * panel.surface.cols) / 80;
     const height = (PANEL_HEIGHT * panel.surface.rows) / 24;
@@ -5101,7 +4786,7 @@ export function createWorkspaceScene(
     panel.screen.geometry = bent
       ? createCurvedTerminalGeometry(span)
       : new THREE.PlaneGeometry(width, height);
-    syncPanelFrame(panel);
+    terminalPanels.syncPanelFrame(panel);
     panel.titleLabel.position.y = height / 2 + 0.07;
     panel.bellLabel.position.set(0.58, height / 2 + 0.07, 0.02);
     panel.connectionButton.position.set(0.24, -(height / 2 + 0.24), 0.02);
@@ -5127,322 +4812,9 @@ export function createWorkspaceScene(
     followCurve(panel.bringButton);
     if (requestFloorCorrection) floorCorrectionPending = true;
   };
-  const addTerminal = (surface: TerminalSurface): void => {
-    if (panels.has(surface.pane.id)) return;
-    const occupied = new Set([...panels.values()].map((panel) => panel.root.userData.initialSlot));
-    let index = 0;
-    while (occupied.has(index)) index += 1;
-    const defaultPosition = new THREE.Vector3(
-      index % 2 === 0 ? -0.87 : 0.87,
-      1.5 - Math.floor(index / 2) * 0.95,
-      -1.5,
-    );
-    const root = new THREE.Group();
-    root.name = `terminal-panel-${surface.pane.id}`;
-    root.userData.terminalId = surface.pane.id;
-    root.userData.initialSlot = index;
-    root.userData.scaleLimits = [0.3, 1.8];
-    root.position.copy(defaultPosition);
-    root.rotation.y = index % 2 === 0 ? 0.06 : -0.06;
-    const textureSource = createTerminalTexture(surface, renderer ?? undefined);
-    textureSource.setFiltering(mutableState.filtering);
-    const texture = textureSource.texture;
-    const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(PANEL_WIDTH, PANEL_HEIGHT),
-      createTerminalMaterial(texture),
-    );
-    screen.name = 'terminal-surface';
-    root.add(screen);
-    const frame = new THREE.Mesh(
-      createTerminalFrameGeometry(
-        { width: PANEL_WIDTH, height: PANEL_HEIGHT, radians: 0 },
-        { chin: mutableState.windowPreferences.frameChin },
-      ),
-      applyUIEnvironment(
-        new THREE.MeshStandardMaterial({
-          vertexColors: true,
-          roughness: 0.62,
-          metalness: 0.35,
-          emissive: accent.hex,
-          emissiveIntensity: 0,
-          side: THREE.DoubleSide,
-          // Under glass opacity the default back-then-front pair marks the material changed
-          // twice per draw. One pass measured 0 front and 5 back pixels of difference at 0.5.
-          forceSinglePass: true,
-        }),
-        uiEnvironment.texture,
-      ),
-    );
-    frame.name = 'terminal-frame';
-    frame.position.z = -0.025;
-    // Controller rays reach the pane every frame; the bezel has over 1,500 triangles.
-    frame.raycast = clusteredRaycast;
-    root.add(frame);
-    const frameAccent = new THREE.Mesh(
-      createTerminalFrameAccentGeometry(
-        { width: PANEL_WIDTH, height: PANEL_HEIGHT, radians: 0 },
-        { chin: mutableState.windowPreferences.frameChin },
-      ),
-      new THREE.MeshBasicMaterial({
-        color: accent.hex,
-        transparent: true,
-        side: THREE.DoubleSide,
-        // Unlit uniform colour blends identically in any order, so the back-then-front pass is
-        // wasted. Revisit if the accent gains a texture, vertex colours or lighting.
-        forceSinglePass: true,
-      }),
-    );
-    frameAccent.name = 'terminal-frame-accent';
-    frameAccent.raycast = () => undefined;
-    frame.add(frameAccent);
-    const createScrollStrip = (name: string): ScrollStripMesh => {
-      const strip = new THREE.Mesh(
-        new THREE.PlaneGeometry(SCROLL_STRIP_WIDTH, PANEL_HEIGHT),
-        new THREE.MeshBasicMaterial({
-          color: accent.hex,
-          transparent: true,
-          opacity: SCROLL_STRIP_OPACITY,
-          side: THREE.DoubleSide,
-          // A flat unlit plane blends identically in one pass. The default back-then-front pair
-          // also marks the material changed twice per draw, rebuilding its program parameters.
-          forceSinglePass: true,
-        }),
-      );
-      // Widgets draw at renderOrder 1 after the transparent panes, so a renderOrder-0 strip that
-      // skips depth would let a photo behind the pane paint over the track.
-      strip.renderOrder = 0.5;
-      strip.name = name;
-      setAction(strip, { type: 'scrollStrip' });
-      Object.assign(strip.userData, {
-        terminalId: surface.pane.id,
-        excludeFromBounds: true,
-        helpText: getControlHelp({ type: 'scrollStrip' }),
-      });
-      // The three grip marks share one mesh, one draw instead of three.
-      const marks = [-0.025, 0, 0.025].map((offset) =>
-        new THREE.PlaneGeometry(SCROLL_STRIP_WIDTH * 0.5, 0.006).translate(0, offset, 0),
-      );
-      const grip = new THREE.Mesh(
-        mergeGeometries(marks),
-        new THREE.MeshBasicMaterial({ color: accent.hex, transparent: true, opacity: 0.7 }),
-      );
-      grip.renderOrder = 0.6;
-      for (const mark of marks) mark.dispose();
-      grip.name = 'terminal-scroll-strip-grip';
-      grip.position.z = 0.001;
-      grip.userData.excludeFromBounds = true;
-      grip.raycast = () => undefined;
-      strip.add(grip);
-      root.add(strip);
-      return strip;
-    };
-    const scrollStrips = {
-      right: createScrollStrip('terminal-scroll-strip'),
-      left: createScrollStrip('terminal-scroll-strip-left'),
-    };
-    root.userData.fontZoom = 1;
-    const titleLabel = createLabelButton(
-      paneHeading(surface.pane.title, surface.status, surface.process, surface.error, 28),
-      0.92,
-      0.08,
-      {
-        terminalId: surface.pane.id,
-        terminalTitle: true,
-      },
-    );
-    titleLabel.userData.helpText = surface.error ?? titleLabel.userData.helpText;
-    titleLabel.position.set(0, 0.47, 0.02);
-    const bellLabel = createScalableLabel('BELL', 0.18, 0.08, {
-      background: '#302718',
-      border: '#e4a84a',
-    });
-    Object.assign(bellLabel.userData, {
-      terminalId: surface.pane.id,
-      terminalTitle: true,
-      helpText: 'Bell pending. Select this pane to clear it.',
-    });
-    bellLabel.name = 'terminal-bell-indicator';
-    bellLabel.userData.helpText = 'Bell pending. Select this pane to clear it.';
-    bellLabel.position.set(0.58, 0.47, 0.02);
-    bellLabel.visible = Boolean(surface.bellPending);
-    if (surface.bellPending) bellFeed.pushBell(surface.pane.id, surface.pane.title);
-    const connectionButton = createLabelButton(
-      ['connected', 'connecting'].includes(String(surface.status)) ? 'Disconnect' : 'Reconnect',
-      0.46,
-      0.08,
-      actionData({
-        type: 'toggleConnection',
-        terminalId: surface.pane.id,
-        status: surface.status,
-      }),
-    );
-    const closeButton = createLabelButton(
-      'Close view',
-      0.38,
-      0.08,
-      actionData({ type: 'closePane', terminalId: surface.pane.id }),
-    );
-    const bringButton = createLabelButton(
-      'Bring here',
-      0.36,
-      0.08,
-      actionData({ type: 'bringHere', terminalId: surface.pane.id }, { excludeFromBounds: true }),
-    );
-    root.add(titleLabel, bellLabel, connectionButton, closeButton, bringButton);
-    const panel: TerminalPanel = {
-      id: surface.pane.id,
-      surface,
-      root,
-      screen,
-      texture,
-      textureSource,
-      frame,
-      frameAccent,
-      scrollStrips,
-      unsubscribe: () => undefined,
-      defaultPosition,
-      titleLabel,
-      bellLabel,
-      connectionButton,
-      closeButton,
-      bringButton,
-      width: PANEL_WIDTH,
-      height: 0,
-      revision: surface.revision,
-      status: String(surface.status),
-      heldBadge: processBadge(surface.process, surface.status) ?? '',
-      title: surface.pane.title,
-      error: surface.error,
-      renderQuality: 'full',
-      pendingQuality: null,
-      qualitySince: 0,
-      gazeSince: null,
-      gazeFullAt: Number.NEGATIVE_INFINITY,
-      filterVersion,
-      filterGaze: false,
-      filterGazeAt: 0,
-      curvature: warpStore.get(warpKey(surface), mutableState.windowPreferences.defaultCurvature),
-      geometryCurvature: -1,
-      focusCurvature: null,
-      opacity: warpStore.getOpacity(
-        warpKey(surface),
-        mutableState.windowPreferences.defaultOpacity,
-      ),
-    };
-    syncPanelGrid(panel, false);
-    applyTerminalOpacity(panel);
-    panel.unsubscribe = surface.subscribe(() => {
-      syncPanelGrid(panel);
-      if (surface.revision !== panel.revision) {
-        panel.revision = surface.revision;
-        textureSource.update();
-        if (panel.texture !== textureSource.texture) {
-          panel.texture = textureSource.texture;
-          screen.material.map = panel.texture;
-        }
-      }
-      const status = String(surface.status);
-      const statusChanged = status !== panel.status;
-      const errorChanged = surface.error !== panel.error;
-      const heldBadge = processBadge(surface.process, surface.status) ?? '';
-      const heldChanged = heldBadge !== panel.heldBadge;
-      const bell = Boolean(surface.bellPending);
-      if (bell && !panel.bellLabel.visible) bellFeed.pushBell(surface.pane.id, surface.pane.title);
-      // Every acknowledge path (selection, focus, main's selectPane) lowers bellPending.
-      if (!bell && panel.bellLabel.visible) bellFeed.clearPane(surface.pane.id);
-      panel.bellLabel.visible = bell;
-      if (statusChanged) {
-        panel.status = status;
-        panel.connectionButton.userData.status = status;
-        panel.connectionButton.userData.helpText = getControlHelpFor(
-          panel.connectionButton.userData,
-        );
-        updateLabel(
-          panel.connectionButton,
-          ['connected', 'connecting'].includes(status) ? 'Disconnect' : 'Reconnect',
-        );
-      }
-      if (surface.pane.title !== panel.title || statusChanged || errorChanged || heldChanged) {
-        panel.title = surface.pane.title;
-        panel.heldBadge = heldBadge;
-        updateLabel(
-          panel.titleLabel,
-          paneHeading(surface.pane.title, surface.status, surface.process, surface.error, 28),
-        );
-        notify();
-      }
-      if (errorChanged) {
-        panel.error = surface.error;
-        panel.titleLabel.userData.helpText = surface.error;
-      }
-    });
-    panels.set(panel.id, panel);
-    showScrollStrips(panel);
-    terminalScreens.push(screen);
-    scene.add(root);
-    // Opening a pane must leave every other terminal where it is (the agent-board row
-    // contract), so the new panel clamps itself into the safe region instead of arming the
-    // whole-layout floor pass, which lifts and re-faces the other panels toward the viewer.
-    const viewer = poseViewer();
-    viewer.updateMatrixWorld(true);
-    keepLayoutInsideRadius(
-      [root],
-      workspacePaneSafeRadius(mutableState.background, mutableState.xrMode),
-    );
-    keepLayoutAboveFloor(
-      [root],
-      workspaceFloorY(mutableState.background, mutableState.xrMode),
-      viewer.getWorldPosition(new THREE.Vector3()),
-    );
-    if (!mutableState.selectedTerminalId) {
-      mutableState.selectedTerminalId = panel.id;
-      mutableState.focusedTerminalId = panel.id;
-      syncFocusQuadLayer();
-    }
-    setSelectedVisual();
-    paneFocus.add(root);
-    if (inputRoot && inputMode === 'arrange') refreshInputRoot('arrange');
-    notify();
-  };
-  const removeTerminal = (id: string): void => {
-    const panel = panels.get(id);
-    if (!panel) return;
-    // The panel unsubscribes from its surface, so its bell's falling edge never arrives.
-    bellFeed.clearPane(id);
-    clipboardCtl.clearArmedPasteForPane(id);
-    cancelTextSelection(id);
-    if (warpEdit?.id === id) finishWarp(false);
-    terminalScreens.splice(terminalScreens.indexOf(panel.screen), 1);
-    paneFocus.remove(panel.root);
-    mutableState.focusModeTerminalId = paneFocus.activeId;
-    for (const [source, capture] of mouseCaptures) if (capture.id === id) releaseMouse(source);
-    panel.unsubscribe();
-    scene.remove(panel.root);
-    panel.textureSource.dispose();
-    panel.screen.material.map = null;
-    disposeObject(panel.root);
-    panels.delete(id);
-    terminalPoseCache.delete(id);
-    terminalRestoredPoses.delete(id);
-    if (inputRoot && inputMode === 'arrange') refreshInputRoot('arrange');
-    dragStates.forEach((drag, controller) => {
-      if (drag.object.userData.terminalId === id) releaseGrab(controller);
-    });
-    if (mutableState.inputTargetId === id) {
-      clearInputCapture();
-      clearInputRoot();
-    }
-    if (mutableState.selectedTerminalId === id)
-      mutableState.selectedTerminalId = panels.keys().next().value ?? null;
-    if (mutableState.focusedTerminalId === id)
-      mutableState.focusedTerminalId = mutableState.selectedTerminalId;
-    syncFocusQuadLayer();
-    setSelectedVisual();
-    notify();
-  };
   const selectTerminal = (id: string | null): void => {
-    const nextId = id && panels.has(id) ? id : null;
-    if (nextId) panels.get(nextId)?.surface.acknowledgeBell?.();
+    const nextId = id && terminalPanels.panels.has(id) ? id : null;
+    if (nextId) terminalPanels.panels.get(nextId)?.surface.acknowledgeBell?.();
     if (textSelection && nextId !== textSelection.id) cancelTextSelection(undefined, true);
     if (warpEdit && nextId !== warpEdit.id && !gripActive()) finishWarp(false);
     if (paneFocus.activeId && nextId !== paneFocus.activeId) endFocusMode(true);
@@ -5476,35 +4848,20 @@ export function createWorkspaceScene(
     // In XR the keyboard router owns input, and DOM focus moves cost Quest ~20 ms each, which
     // gaze keyboard targeting triggers on every head turn between panes.
     const moveDomFocus = !renderer?.xr.isPresenting;
-    for (const panel of panels.values())
+    for (const panel of terminalPanels.panels.values())
       panel.surface.focus(panel.id === mutableState.focusedTerminalId, moveDomFocus);
     setSelectedVisual();
     notify();
   };
-  const applyTerminalOpacity = (panel: TerminalPanel): void =>
-    paneFocus.rebase(panel.root, () => applyTerminalOpacityNow(panel));
-  const applyTerminalOpacityNow = (panel: TerminalPanel): void => {
-    setTerminalBackgroundOpacity(panel.screen.material, panel.opacity);
-    const frame = panel.frame.material;
-    const transparent = panel.opacity < 1;
-    frame.opacity = panel.opacity;
-    panel.frameAccent.material.opacity =
-      panel.id === mutableState.selectedTerminalId ? 1 : panel.opacity;
-    panel.frameAccent.material.depthWrite = !transparent;
-    if (frame.transparent === transparent) return;
-    frame.transparent = transparent;
-    frame.depthWrite = !transparent;
-    frame.needsUpdate = true;
-  };
-  const getTerminalOpacity = (id: string): number => panels.get(id)?.opacity ?? 1;
+  const getTerminalOpacity = (id: string): number => terminalPanels.panels.get(id)?.opacity ?? 1;
   const previewTerminalOpacity = (panel: TerminalPanel, value: number): void => {
     const opacity = THREE.MathUtils.clamp(value, 0.1, 1);
     if (panel.opacity === opacity) return;
     panel.opacity = opacity;
-    applyTerminalOpacity(panel);
+    terminalPanels.applyTerminalOpacity(panel);
   };
   const setTerminalOpacity = (id: string, value: number): void => {
-    const panel = panels.get(id);
+    const panel = terminalPanels.panels.get(id);
     if (!panel || !Number.isFinite(value)) return;
     if (warpEdit?.id === id) finishWarp(false);
     previewTerminalOpacity(panel, value);
@@ -5514,7 +4871,7 @@ export function createWorkspaceScene(
     notify();
   };
   const resetTerminalAppearance = (id: string): void => {
-    const panel = panels.get(id);
+    const panel = terminalPanels.panels.get(id);
     if (!panel) return;
     // Cancel an in-flight Warp edit first so its restore cannot overwrite the defaults.
     if (warpEdit?.id === id) finishWarp(false);
@@ -5522,7 +4879,7 @@ export function createWorkspaceScene(
       setNotice('Saved appearance could not be cleared on this device');
     const { defaultCurvature, defaultOpacity } = mutableState.windowPreferences;
     panel.opacity = defaultOpacity;
-    applyTerminalOpacity(panel);
+    terminalPanels.applyTerminalOpacity(panel);
     setTerminalCurvature(id, defaultCurvature, false);
     // An open Warp panel stays live: Cancel returns to the reset values and Done saves from them.
     if (warpPanelEdit?.id === id) warpPanelEdit = { id, original: panel.curvature, touched: false };
@@ -5546,12 +4903,12 @@ export function createWorkspaceScene(
     return captureUIPose(proxy);
   };
   const captureTerminalPose = (id: string): SavedUIPose | null => {
-    const panel = panels.get(id);
+    const panel = terminalPanels.panels.get(id);
     if (!panel) return null;
     return copyTerminalPose(terminalPoseCache.get(id) ?? captureCurrentTerminalPose(panel));
   };
   const restoreTerminalPose = (id: string, pose: SavedUIPose): void => {
-    const panel = panels.get(id);
+    const panel = terminalPanels.panels.get(id);
     if (!panel) return;
     terminalPoseCache.set(id, copyTerminalPose(pose));
     terminalRestoredPoses.set(id, copyTerminalPose(pose));
@@ -5560,7 +4917,7 @@ export function createWorkspaceScene(
     correctTerminalFloor();
   };
   const rememberTerminalPlacements = (): void => {
-    for (const panel of panels.values()) {
+    for (const panel of terminalPanels.panels.values()) {
       const pose = captureCurrentTerminalPose(panel);
       terminalPoseCache.set(panel.id, pose);
       terminalRestoredPoses.set(panel.id, copyTerminalPose(pose));
@@ -5579,7 +4936,7 @@ export function createWorkspaceScene(
       return;
     floorCorrectionPending = false;
     const view = poseViewer();
-    const roots = [...panels.values()].map((panel) => panel.root);
+    const roots = [...terminalPanels.panels.values()].map((panel) => panel.root);
     const clamped = keepLayoutInsideRadius(
       roots,
       workspacePaneSafeRadius(mutableState.background, mutableState.xrMode),
@@ -5602,7 +4959,7 @@ export function createWorkspaceScene(
     const edit = warpPanelEdit;
     if (!edit) return;
     warpPanelEdit = null;
-    const panel = panels.get(edit.id);
+    const panel = terminalPanels.panels.get(edit.id);
     if (!panel) return;
     if (!commit) setTerminalCurvature(edit.id, edit.original, false);
     else if (
@@ -5621,7 +4978,7 @@ export function createWorkspaceScene(
       disposeObject(warpReadout);
       warpReadout = null;
     }
-    const panel = panels.get(edit.id);
+    const panel = terminalPanels.panels.get(edit.id);
     if (panel && commit) {
       const degrees = panel.curvature !== edit.originalCurvature ? panel.curvature : undefined;
       const opacity = panel.opacity !== edit.originalOpacity ? panel.opacity : undefined;
@@ -5650,7 +5007,7 @@ export function createWorkspaceScene(
     if (warpReadout.userData.labelText !== label) updateLabel(warpReadout, label);
   };
   const startWarp = (id: string | null, owner: THREE.Group | null): void => {
-    const panel = panels.get(id ?? mutableState.selectedTerminalId ?? '');
+    const panel = terminalPanels.panels.get(id ?? mutableState.selectedTerminalId ?? '');
     if (!panel) {
       setNotice('Select an open terminal to warp');
       return;
@@ -5707,7 +5064,7 @@ export function createWorkspaceScene(
       ) ?? controller;
     const aimed = (): string | undefined => {
       const id = targetFromController(controller)?.terminalId;
-      return id && panels.has(id) ? id : undefined;
+      return id && terminalPanels.panels.has(id) ? id : undefined;
     };
     switch (choice) {
       case 'menu':
@@ -5767,7 +5124,8 @@ export function createWorkspaceScene(
       return;
     }
     const aimed = controller ? targetFromController(controller)?.terminalId : null;
-    radialTargetId = aimed && panels.has(aimed) ? aimed : mutableState.selectedTerminalId;
+    radialTargetId =
+      aimed && terminalPanels.panels.has(aimed) ? aimed : mutableState.selectedTerminalId;
     radialController = controller ?? null;
     releaseAllMouse();
     modifierPresses.clear();
@@ -5797,9 +5155,10 @@ export function createWorkspaceScene(
     if (!wasOpen && radialMenu.isOpen) radialTargetId = mutableState.selectedTerminalId;
     return true;
   };
-  const getTerminalCurvature = (id: string): number => panels.get(id)?.curvature ?? 0;
+  const getTerminalCurvature = (id: string): number =>
+    terminalPanels.panels.get(id)?.curvature ?? 0;
   const setTerminalCurvature = (id: string, degrees: number, persist = true): void => {
-    const panel = panels.get(id);
+    const panel = terminalPanels.panels.get(id);
     if (!panel || !Number.isFinite(degrees)) return;
     const previous = panel.curvature;
     panel.curvature = THREE.MathUtils.clamp(degrees, 0, MAX_TERMINAL_CURVATURE_DEGREES);
@@ -5821,7 +5180,7 @@ export function createWorkspaceScene(
     if (JSON.stringify(next) === JSON.stringify(mutableState.filtering)) return;
     mutableState.filtering = next;
     filterVersion += 1;
-    for (const panel of panels.values()) {
+    for (const panel of terminalPanels.panels.values()) {
       panel.textureSource.setFiltering(next);
       setTerminalMaterialFiltering(panel.screen.material, next, panel.filterGaze);
       panel.filterVersion = filterVersion;
@@ -5894,7 +5253,7 @@ export function createWorkspaceScene(
   const applyTerminalColorMode = (mode: TerminalColorMode): void => {
     if (mutableState.terminalColorMode === mode) return;
     mutableState.terminalColorMode = mode;
-    for (const panel of panels.values()) panel.surface.setColorMode(mode);
+    for (const panel of terminalPanels.panels.values()) panel.surface.setColorMode(mode);
     if (inputRoot && inputMode === 'display') refreshInputRoot(inputMode);
     notify();
   };
@@ -6156,7 +5515,7 @@ export function createWorkspaceScene(
   const setAvailablePanes = (panes: PaneDescriptor[]): void => {
     availablePanes.splice(0, availablePanes.length, ...panes);
     for (const pane of panes) {
-      const panel = panels.get(pane.id);
+      const panel = terminalPanels.panels.get(pane.id);
       if (panel) {
         Object.assign(panel.surface.pane, pane);
         updateLabel(
@@ -6167,7 +5526,7 @@ export function createWorkspaceScene(
       }
     }
     const listed = new Set(panes.map((pane) => pane.id));
-    bellFeed.retainPanes((paneId) => listed.has(paneId) || panels.has(paneId));
+    bellFeed.retainPanes((paneId) => listed.has(paneId) || terminalPanels.panels.has(paneId));
     if (inputRoot && inputMode === 'panes') {
       initializeHierarchy();
       clearTimeout(agentRosterRetry);
@@ -6274,7 +5633,7 @@ export function createWorkspaceScene(
 
     if (!activeSession || mutableState.xrMode !== 'vr') return;
     if (!id) return;
-    const panel = panels.get(id);
+    const panel = terminalPanels.panels.get(id);
     if (!panel) return;
 
     if (!supportsQuadLayers(activeSession as unknown as { enabledFeatures?: string[] })) return;
@@ -6455,7 +5814,7 @@ export function createWorkspaceScene(
       deskEyePositions.length = 0;
       removeWidget(DESK_WINDOW_KIND, false);
       mutableState.renderGazeTerminalId = null;
-      for (const panel of panels.values()) {
+      for (const panel of terminalPanels.panels.values()) {
         panel.renderQuality = 'full';
         panel.pendingQuality = null;
         panel.gazeSince = null;
@@ -6487,7 +5846,7 @@ export function createWorkspaceScene(
     if (activeSession) await activeSession.end();
   };
   const endFocusMode = (immediate = false): void => {
-    const panel = panels.get(paneFocus.activeId ?? '');
+    const panel = terminalPanels.panels.get(paneFocus.activeId ?? '');
     if (panel) {
       panel.focusCurvature = null;
       syncPanelGrid(panel);
@@ -6499,7 +5858,7 @@ export function createWorkspaceScene(
     syncBringButtons();
   };
   const syncBringButtons = (): void => {
-    for (const panel of panels.values()) {
+    for (const panel of terminalPanels.panels.values()) {
       const keep = panel.id === paneFocus.activeId;
       const action = keep ? 'keepHere' : 'bringHere';
       if (getAction(panel.bringButton)?.type === action) continue;
@@ -6575,12 +5934,13 @@ export function createWorkspaceScene(
       next.scrollStripSide !== mutableState.windowPreferences.scrollStripSide;
     const chinChanged = next.frameChin !== mutableState.windowPreferences.frameChin;
     mutableState.windowPreferences = next;
-    if (chinChanged) for (const panel of panels.values()) syncPanelFrame(panel);
+    if (chinChanged)
+      for (const panel of terminalPanels.panels.values()) terminalPanels.syncPanelFrame(panel);
     if (stripSideChanged) {
       stripScrolls.clear();
-      for (const panel of panels.values()) showScrollStrips(panel);
+      for (const panel of terminalPanels.panels.values()) showScrollStrips(panel);
     }
-    const panel = panels.get(paneFocus.activeId ?? '');
+    const panel = terminalPanels.panels.get(paneFocus.activeId ?? '');
     if (panel) {
       const previousCurvature = panel.geometryCurvature;
       panel.focusCurvature = next.focusWarpMode === 'inherit' ? null : next.focusCurvature;
@@ -6603,7 +5963,7 @@ export function createWorkspaceScene(
       notify();
       return;
     }
-    const panel = panels.get(id ?? mutableState.selectedTerminalId ?? '');
+    const panel = terminalPanels.panels.get(id ?? mutableState.selectedTerminalId ?? '');
     if (!panel) return;
     correctTerminalFloor();
     selectTerminal(panel.id);
@@ -6615,7 +5975,7 @@ export function createWorkspaceScene(
     paneFocus.enter(
       panel.id,
       panel.root,
-      [...panels.values()].map((value) => value.root),
+      [...terminalPanels.panels.values()].map((value) => value.root),
       position,
       rotation,
     );
@@ -6625,7 +5985,7 @@ export function createWorkspaceScene(
     notify();
   };
   const bringTerminalHere = (id: string): void => {
-    const panel = panels.get(id);
+    const panel = terminalPanels.panels.get(id);
     if (!panel || gripActive()) return;
     releaseAllMouse();
     showHover(null);
@@ -6640,7 +6000,7 @@ export function createWorkspaceScene(
     rememberTerminalPlacements();
   };
   const keepFocusPlacement = (): void => {
-    const panel = panels.get(paneFocus.activeId ?? '');
+    const panel = terminalPanels.panels.get(paneFocus.activeId ?? '');
     if (!panel) return;
     paneFocus.keep();
     panel.focusCurvature = null;
@@ -6653,10 +6013,10 @@ export function createWorkspaceScene(
     rememberTerminalPlacements();
   };
   const arrangeTerminals = (pattern: PanelArrangement): void => {
-    if (!panels.size) return;
+    if (!terminalPanels.panels.size) return;
     endFocusMode(true);
     stripScrolls.clear();
-    const ordered = [...panels.values()];
+    const ordered = [...terminalPanels.panels.values()];
     const bounds = ordered.map(({ root }) => measurePanelBounds(root));
     const poses = calculateArrangement(
       pattern,
@@ -6698,7 +6058,8 @@ export function createWorkspaceScene(
       eye,
     );
     for (const [controller, drag] of dragStates)
-      if (ordered.some((panel) => panel.root === drag.object)) captureGrab(controller, drag.object);
+      if (ordered.some((panel) => panel.root === drag.object))
+        handInput.captureGrab(controller, drag.object);
     for (const [object, pair] of pairGrabs)
       if (ordered.some((panel) => panel.root === object))
         beginPairGrab(object, ...pair.controllers);
@@ -6707,16 +6068,16 @@ export function createWorkspaceScene(
     rememberTerminalPlacements();
   };
   const moveLayoutDepth = (direction: number): void => {
-    if (!panels.size || !Number.isFinite(direction) || direction === 0) return;
+    if (!terminalPanels.panels.size || !Number.isFinite(direction) || direction === 0) return;
     endFocusMode(true);
     const view = poseViewer();
     scene.updateMatrixWorld(true);
     view.updateWorldMatrix(true, false);
     const eye = view.getWorldPosition(new THREE.Vector3());
     const center = new THREE.Vector3();
-    for (const panel of panels.values())
+    for (const panel of terminalPanels.panels.values())
       center.add(panel.root.getWorldPosition(new THREE.Vector3()));
-    center.divideScalar(panels.size).sub(eye);
+    center.divideScalar(terminalPanels.panels.size).sub(eye);
     center.y = 0;
     if (center.lengthSq() < 0.0001) {
       view.getWorldDirection(center);
@@ -6727,7 +6088,7 @@ export function createWorkspaceScene(
     let distance = Math.sign(direction) * 0.4;
     if (distance < 0) {
       let nearest = Infinity;
-      for (const panel of panels.values()) {
+      for (const panel of terminalPanels.panels.values()) {
         const box = new THREE.Box3().setFromObject(panel.root);
         for (const x of [box.min.x, box.max.x])
           for (const y of [box.min.y, box.max.y])
@@ -6738,14 +6099,14 @@ export function createWorkspaceScene(
       distance = -Math.min(-distance, Math.max(0, nearest - 0.8));
     }
     const delta = center.multiplyScalar(distance);
-    for (const panel of panels.values()) {
+    for (const panel of terminalPanels.panels.values()) {
       const position = panel.root.getWorldPosition(new THREE.Vector3()).add(delta);
       panel.root.position.copy(
         panel.root.parent ? panel.root.parent.worldToLocal(position) : position,
       );
     }
     for (const [controller, drag] of dragStates)
-      if (drag.object.userData.terminalId) captureGrab(controller, drag.object);
+      if (drag.object.userData.terminalId) handInput.captureGrab(controller, drag.object);
     for (const [object, pair] of pairGrabs)
       if (object.userData.terminalId) beginPairGrab(object, ...pair.controllers);
     rememberTerminalPlacements();
@@ -6763,7 +6124,7 @@ export function createWorkspaceScene(
     keyboardPoseRestored = true;
     endFocusMode(true);
     mutableState.arrangement = null;
-    for (const panel of panels.values()) {
+    for (const panel of terminalPanels.panels.values()) {
       panel.root.position.copy(panel.defaultPosition);
       panel.root.rotation.set(0, panel.defaultPosition.x < 0 ? 0.06 : -0.06, 0);
       panel.root.scale.setScalar(1);
@@ -6780,7 +6141,7 @@ export function createWorkspaceScene(
     layoutView.updateMatrixWorld(true);
     const layoutEye = layoutView.getWorldPosition(new THREE.Vector3());
     const layoutRotation = layoutView.getWorldQuaternion(new THREE.Quaternion());
-    for (const panel of panels.values()) {
+    for (const panel of terminalPanels.panels.values()) {
       panel.root.position
         .copy(panel.defaultPosition)
         .add(new THREE.Vector3(0, -NOMINAL_VIEWER_HEIGHT, 0))
@@ -6809,11 +6170,11 @@ export function createWorkspaceScene(
     }
     const view = poseViewer();
     keepLayoutInsideRadius(
-      [...panels.values()].map((panel) => panel.root),
+      [...terminalPanels.panels.values()].map((panel) => panel.root),
       workspacePaneSafeRadius(mutableState.background, mutableState.xrMode),
     );
     keepLayoutAboveFloor(
-      [...panels.values()].map((panel) => panel.root),
+      [...terminalPanels.panels.values()].map((panel) => panel.root),
       workspaceFloorY(mutableState.background, mutableState.xrMode),
       view.getWorldPosition(new THREE.Vector3()),
     );
@@ -6834,7 +6195,7 @@ export function createWorkspaceScene(
     scene.updateMatrixWorld(true);
     camera.updateMatrixWorld(true);
     const result: ReturnType<WorkspaceScene['getControlHints']> = [];
-    const roots: THREE.Object3D[] = [...panels.values()]
+    const roots: THREE.Object3D[] = [...terminalPanels.panels.values()]
       .map((panel) => panel.root)
       .concat([...widgets.values()].map((widget) => widget.root));
     if (inputRoot) roots.push(inputRoot);
@@ -6860,8 +6221,11 @@ export function createWorkspaceScene(
   };
   const dispose = (): void => {
     if (disposed) return;
+    xrSession.dispose();
     arming.dispose();
+    handInput.dispose();
     clipboardCtl.dispose();
+    terminalPanels.dispose();
     messageToasts.dispose();
     clearTimeout(paneCreationRetry);
     clearTimeout(agentRosterRetry);
@@ -6897,34 +6261,9 @@ export function createWorkspaceScene(
     focusQuadLayer?.dispose();
     focusQuadLayer = null;
     labelBatcher.dispose();
-    for (const id of [...panels.keys()]) removeTerminal(id);
+    for (const id of [...terminalPanels.panels.keys()]) terminalPanels.removeTerminal(id);
     radialMenu.dispose();
     for (const kind of [...widgets.keys()]) removeWidget(kind, false);
-    for (const {
-      root,
-      onSelect,
-      onSelectEnd,
-      onSelectComplete,
-      onSqueeze,
-      onSqueezeEnd,
-      onConnected,
-      onDisconnected,
-      onPoseEvent,
-    } of controllerListeners) {
-      const eventRoot = root as unknown as EventRoot;
-      for (const type of POSE_EVENTS) eventRoot.removeEventListener(type, onPoseEvent);
-      eventRoot.removeEventListener('selectstart', onSelect);
-      eventRoot.removeEventListener('selectend', onSelectEnd);
-      eventRoot.removeEventListener('select', onSelectComplete);
-      eventRoot.removeEventListener('squeezestart', onSqueeze);
-      eventRoot.removeEventListener('squeezeend', onSqueezeEnd);
-      eventRoot.removeEventListener('connected', onConnected);
-      eventRoot.removeEventListener('disconnected', onDisconnected);
-      scene.remove(root);
-      disposeObject(root);
-      root.clear();
-    }
-    controllerListeners.length = 0;
     controllerRoots.length = 0;
     deskPointers.clear();
     scrollDue.clear();
@@ -6992,7 +6331,7 @@ export function createWorkspaceScene(
       },
       accent,
       actions,
-      panels,
+      panels: terminalPanels.panels,
       widgets,
       uiEnvironmentTexture: uiEnvironment.texture,
       picturePicker: options.pictures,
@@ -7162,7 +6501,7 @@ export function createWorkspaceScene(
       setWindowPreferences,
       settleWarpPanel,
       startWarp,
-      activeHand,
+      activeHand: handInput.activeHand,
       endFocusMode,
       setWarpPanelEdit: (value) => {
         warpPanelEdit = value;
@@ -7238,8 +6577,8 @@ export function createWorkspaceScene(
     get maxAnisotropy() {
       return maxAnisotropy();
     },
-    addTerminal,
-    removeTerminal,
+    addTerminal: terminalPanels.addTerminal,
+    removeTerminal: terminalPanels.removeTerminal,
     selectTerminal,
     setBackground,
     setGazeInputEnabled,

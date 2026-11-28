@@ -89,16 +89,21 @@ export interface TerminalDamageStats {
 
 /**
  * One terminal as presenters see it: a canvas that follows a pane, its status and its input
- * methods. Optional members are absent on the demo surface (`createDemoSurface` in `src/demo.ts`),
- * which has no stream, diagnostics, selection or scrollback. The demo does define `sendMouse`
- * (always false) and `mouseTracking` (always `none`). The live surface in
- * `src/terminal/surface.ts` implements every member.
+ * methods. The intersection of the four facets below, so narrow consumers declare only the
+ * facets they use. Optional data members are absent on the demo surface (`createDemoSurface`
+ * in `src/demo.ts`), which has no stream, diagnostics or damage tracking; its optional
+ * methods are explicit no-ops. The live surface in `src/terminal/surface.ts` implements
+ * every member.
  */
-export interface TerminalSurface {
-  /** Identity of the stream (origin and path), used to key per-server saved state. Absent on the demo. */
-  readonly serverId?: string;
-  readonly canvas: HTMLCanvasElement;
+export type TerminalSurface = TerminalView &
+  TerminalInput &
+  TerminalSelection &
+  TerminalDiagnostics;
+
+/** The rendered pane: identity, pixels, grid and display state, plus the stream lifecycle. */
+export interface TerminalView {
   readonly pane: PaneDescriptor;
+  readonly canvas: HTMLCanvasElement;
   /** Increments on every repaint of `canvas`, so a texture upload can tell when to refresh. */
   readonly revision: number;
   /** One flag per row, set for rows the most recent paint changed. Absent on the demo, which has no damage tracking. */
@@ -111,6 +116,55 @@ export interface TerminalSurface {
   readonly status: TerminalStatus;
   /** The bounded error that stopped the stream; null otherwise. */
   readonly error: string | null;
+  /** The raster tier last set. Absent on the demo, which always paints at full quality. */
+  readonly renderQuality?: TerminalRenderQuality;
+  setRenderQuality?(quality: TerminalRenderQuality): void;
+  /** Paints pending output now instead of waiting for the next frame. The demo no-ops it. */
+  flush?(): void;
+  connect(): void;
+  disconnect(): void;
+  /** Calls `listener` on any state change. Returns the function that unsubscribes it. */
+  subscribe(listener: () => void): () => void;
+  /** Closes the stream and releases the canvas. The surface cannot be reused. */
+  dispose(): void;
+}
+
+/** Sending content into the terminal: text, keys, mouse reports, paste, focus and wheel. */
+export interface TerminalInput {
+  /** Returns false when the input was rejected, for example while disconnected or read-only. */
+  sendText(text: string): boolean;
+  sendKey(key: string, modifiers?: KeyModifiers): boolean;
+  /** DECCKM state, which selects between `ESC [` and `ESC O` arrow sequences. Absent on the demo. */
+  readonly applicationCursor?: boolean;
+  /** Returns false when the report was not sent. The demo always returns false. */
+  sendMouse?(input: TerminalMouseInput): boolean;
+  /** Scrolls local history, or sends wheel reports to a mouse-aware application. The demo no-ops it. */
+  scroll?(lines: number, cell?: { col: number; row: number }): boolean;
+  /** The mode the terminal application enabled. The demo always reports `none`. */
+  readonly mouseTracking?: TerminalMouseTrackingMode;
+  /** Sends text as one bracketed paste where the terminal supports it. Returns false when rejected. */
+  paste(text: string): boolean;
+  /** `moveDomFocus` false only reports focus to the streamer, leaving the page's DOM focus. */
+  focus(focused: boolean, moveDomFocus?: boolean): void;
+  /** Whether a grid resize would be accepted now. False while disconnected or read-only. */
+  readonly canResizeGrid: boolean;
+  /** Asks the server to resize the remote grid. Returns false when out of bounds or not allowed. */
+  resizeGrid(cols: number, rows: number): boolean;
+  setColorMode(mode: TerminalColorMode): void;
+}
+
+/** Local text selection. All four members are no-ops on the demo. */
+export interface TerminalSelection {
+  beginSelection?(cell: TerminalCellPosition): boolean;
+  updateSelection?(cell: TerminalCellPosition): void;
+  getSelectionText?(): string;
+  clearSelection?(): void;
+}
+
+/** Stream identity, capabilities and health. Absent data members are omitted on the demo. */
+export interface TerminalDiagnostics {
+  /** Identity of the stream (origin and path), used to key per-server saved state. Absent on the demo. */
+  readonly serverId?: string;
   /** Held-pane process lifecycle, independent of stream `status`. Absent on the demo. */
   readonly process?: PaneProcess;
   /** Working directory from OSC 7; null when unreported. */
@@ -121,48 +175,12 @@ export interface TerminalSurface {
   readonly paneCreateAllowed?: boolean;
   /** Cumulative stream counters for the stream health widget. */
   readonly linkStats?: Readonly<TerminalLinkStats>;
-  /** Sends a keepalive ping to time the round trip; at most one is in flight. */
+  /** Sends a keepalive ping to time the round trip; at most one is in flight. The demo always returns false. */
   pingLink?(nowMs: number): boolean;
   /** A bell arrived since the pane was last selected or focused. Absent on the demo. */
   readonly bellPending?: boolean;
-  /** Clears `bellPending`. Absent on the demo. */
+  /** Clears `bellPending`. The demo no-ops it. */
   acknowledgeBell?(): void;
-  /** Whether a grid resize would be accepted now. False while disconnected or read-only. */
-  readonly canResizeGrid: boolean;
-  /** The raster tier last set. Absent on the demo, which always paints at full quality. */
-  readonly renderQuality?: TerminalRenderQuality;
-  setRenderQuality?(quality: TerminalRenderQuality): void;
-  connect(): void;
-  disconnect(): void;
-  /** Paints pending output now instead of waiting for the next frame. Absent on the demo. */
-  flush?(): void;
-  /** Returns false when the input was rejected, for example while disconnected or read-only. */
-  sendText(text: string): boolean;
-  sendKey(key: string, modifiers?: KeyModifiers): boolean;
-  /** DECCKM state, which selects between `ESC [` and `ESC O` arrow sequences. Absent on the demo. */
-  readonly applicationCursor?: boolean;
-  /** Returns false when the report was not sent. The demo always returns false. */
-  sendMouse?(input: TerminalMouseInput): boolean;
-  /** Local text selection. All four members are absent on the demo. */
-  beginSelection?(cell: TerminalCellPosition): boolean;
-  updateSelection?(cell: TerminalCellPosition): void;
-  getSelectionText?(): string;
-  clearSelection?(): void;
-  /** Scrolls local history, or sends wheel reports to a mouse-aware application. Absent on the demo. */
-  scroll?(lines: number, cell?: { col: number; row: number }): boolean;
-  /** The mode the terminal application enabled. The demo always reports `none`. */
-  readonly mouseTracking?: TerminalMouseTrackingMode;
-  /** Sends text as one bracketed paste where the terminal supports it. Returns false when rejected. */
-  paste(text: string): boolean;
-  /** `moveDomFocus` false only reports focus to the streamer, leaving the page's DOM focus. */
-  focus(focused: boolean, moveDomFocus?: boolean): void;
-  /** Asks the server to resize the remote grid. Returns false when out of bounds or not allowed. */
-  resizeGrid(cols: number, rows: number): boolean;
-  setColorMode(mode: TerminalColorMode): void;
-  /** Calls `listener` on any state change. Returns the function that unsubscribes it. */
-  subscribe(listener: () => void): () => void;
-  /** Closes the stream and releases the canvas. The surface cannot be reused. */
-  dispose(): void;
 }
 
 /** Every selectable scene background, in picker order. */

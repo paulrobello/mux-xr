@@ -179,6 +179,17 @@ export function createDemoSurface(pane: PaneDescriptor): TerminalSurface {
       return true;
     },
     setColorMode: () => undefined,
+    // Explicit no-ops for the optional methods the demo does not support, per the
+    // TerminalSurface facet split: no ping, bell, raster tier, flush, selection or scroll.
+    pingLink: () => false,
+    acknowledgeBell: () => undefined,
+    setRenderQuality: () => undefined,
+    flush: () => undefined,
+    beginSelection: () => false,
+    updateSelection: () => undefined,
+    getSelectionText: () => '',
+    clearSelection: () => undefined,
+    scroll: () => false,
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
