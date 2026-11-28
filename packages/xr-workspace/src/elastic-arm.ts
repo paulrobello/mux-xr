@@ -27,6 +27,50 @@ export const ELASTIC_ARM_RENDER_ORDER = 900;
 export type ArmNearFade = readonly [near: number, far: number];
 export const DEFAULT_ARM_NEAR_FADE: ArmNearFade = [0.3, 0.55];
 
+/**
+ * A bright head traveling along the arm. `head` runs 0 at the shoulder anchor to 1 at the wrist;
+ * `width` is the falloff radius in the same units; `intensity` multiplies the arm's own emissive.
+ */
+export interface ArmPulse {
+  head: number;
+  width: number;
+  intensity: number;
+}
+
+/** Pulse state that draws nothing: the head sits past the wrist and the intensity is zero. */
+export const ARM_PULSE_OFF: ArmPulse = { head: 1.5, width: 0.18, intensity: 0 };
+
+/**
+ * Wires `material` to the elastic arm's `aArmT` attribute so a pulse rides the arm's own emissive
+ * colour. Returns the live uniform: mutate its x/y/z (head, width, intensity) per frame.
+ */
+export function applyArmPulse(material: THREE.MeshStandardMaterial): THREE.Vector3 {
+  const pulse = new THREE.Vector3(ARM_PULSE_OFF.head, ARM_PULSE_OFF.width, ARM_PULSE_OFF.intensity);
+  const previousCompile = material.onBeforeCompile;
+  const previousKey = material.customProgramCacheKey;
+  material.onBeforeCompile = (shader, renderer) => {
+    previousCompile.call(material, shader, renderer);
+    shader.uniforms.uArmPulse = { value: pulse };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nattribute float aArmT;\nvarying float vArmT;',
+      )
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvArmT = aArmT;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying float vArmT;\nuniform vec3 uArmPulse;',
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += emissive * uArmPulse.z * exp(-pow2((vArmT - uArmPulse.x) / max(uArmPulse.y, 1e-4)));',
+      );
+  };
+  material.customProgramCacheKey = () => `${previousKey?.call(material) ?? ''}|arm-pulse`;
+  return pulse;
+}
+
 /** Makes `material` fade out toward the eye. Call again after anything copies over the material. */
 export function applyArmNearFade(
   material: THREE.MeshStandardMaterial,
@@ -100,6 +144,12 @@ export function createElasticArm(material: THREE.Material): ElasticArm {
     'normal',
     new THREE.BufferAttribute(normals, 3).setUsage(THREE.DynamicDrawUsage),
   );
+  // Position along the arm for the pulse shader: rings carry their segment's t, the caps 0 and 1.
+  const armT = new Float32Array(vertexCount);
+  for (let v = 0; v < (SEGMENTS + 1) * SIDES; v += 1) armT[v] = Math.floor(v / SIDES) / SEGMENTS;
+  armT[(SEGMENTS + 1) * SIDES] = 0;
+  armT[(SEGMENTS + 1) * SIDES + 1] = 1;
+  geometry.setAttribute('aArmT', new THREE.BufferAttribute(armT, 1));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   const mesh = new THREE.Mesh(geometry, material);
   mesh.raycast = () => undefined;

@@ -266,6 +266,7 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
   const fallback = createCartoonHand({
     arm: options.arm,
     armNearFade: options.armNearFade,
+    armPulse: options.armPulse,
     theme: options.theme,
   });
   const originalUpdate = fallback.update.bind(fallback);
@@ -667,6 +668,18 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
       armGlow = color === null ? null : new THREE.Color(color);
       fallback.setArmGlow(color);
       if (color === null && loaded) applyColor();
+    },
+    setArmPulse(pulse) {
+      fallback.setArmPulse(pulse);
+    },
+    setHandFlash(intensity) {
+      const flash = Math.min(1, Math.max(0, intensity));
+      fallback.setHandFlash(flash);
+      for (const [side, model] of Object.entries(models) as [HandSide, SideModel][]) {
+        const defaults = modelDefaults[side];
+        (model.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity =
+          (defaults?.emissiveIntensity ?? 1) + 2.5 * flash;
+      }
     },
     reapplyArmMaterial: () => fallback.reapplyArmMaterial(),
     dispose() {

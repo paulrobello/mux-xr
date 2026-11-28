@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import type { WristProfile } from './elastic-arm';
 import {
+  ARM_PULSE_OFF,
   type ArmNearFade,
+  type ArmPulse,
   applyArmNearFade,
+  applyArmPulse,
   createElasticArm,
   DEFAULT_ARM_NEAR_FADE,
 } from './elastic-arm';
@@ -19,6 +22,8 @@ export interface CartoonHandOptions {
   arm?: boolean;
   /** Fade the arm out near the eye. Defaults to DEFAULT_ARM_NEAR_FADE; false keeps it opaque. */
   armNearFade?: ArmNearFade | false;
+  /** Wire the arm shader for a traveling light pulse (see setArmPulse). Defaults to false. */
+  armPulse?: boolean;
   theme?: HandTheme | null;
 }
 
@@ -59,6 +64,13 @@ export interface CartoonHand {
    * tint gives it. A set glow survives setColor and a model load.
    */
   setArmGlow(color: THREE.ColorRepresentation | null): void;
+  /**
+   * A bright head traveling the arm, in arm units where 0 is the shoulder anchor and 1 the wrist.
+   * Requires the `armPulse` option. Null or an intensity of 0 draws nothing.
+   */
+  setArmPulse(pulse: ArmPulse | null): void;
+  /** Momentary self-lit boost on the hand skin, 0 to 1, decaying toward 0 when driven per frame. */
+  setHandFlash(intensity: number): void;
   /** Applies or clears the optional hand and sleeve material theme at runtime. */
   setTheme(theme: HandTheme | null): void;
   /** For hand visuals that replace the arm material's contents: restores the fade and the glow. */
@@ -168,7 +180,9 @@ export function createCartoonHand(options: CartoonHandOptions = {}): CartoonHand
   applyArmNearFade(armMaterial, armNearFade);
   const arm = createElasticArm(armMaterial);
   arm.setVisible(options.arm ?? true);
+  const armPulse = options.armPulse ? applyArmPulse(armMaterial) : null;
   let armGlow: THREE.Color | null = null;
+  let handFlash = 0;
   let handTint: THREE.ColorRepresentation | null = null;
   let armTint: THREE.ColorRepresentation | null = null;
   let theme: HandTheme | null = options.theme ?? null;
@@ -550,6 +564,15 @@ export function createCartoonHand(options: CartoonHandOptions = {}): CartoonHand
       }
       armGlow = new THREE.Color(color);
       armMaterial.emissive.copy(armGlow);
+    },
+    setArmPulse(pulse) {
+      if (!armPulse) return;
+      const next = pulse ?? ARM_PULSE_OFF;
+      armPulse.set(next.head, next.width, next.intensity);
+    },
+    setHandFlash(intensity) {
+      handFlash = Math.min(1, Math.max(0, intensity));
+      material.emissiveIntensity = 0.6 * (1 + 2.5 * handFlash);
     },
     reapplyArmMaterial() {
       applyArmNearFade(armMaterial, armNearFade);

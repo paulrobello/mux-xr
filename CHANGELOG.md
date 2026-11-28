@@ -2,6 +2,12 @@
 
 All notable changes to Mux XR are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.3.0 - 2026-11-28
+
+### Added
+
+- `@par/xr-workspace` 0.3.0: elastic arm sleeves default to a flared wrist that meets the tracked hand model, with a finite procedural flare when no wrist profile is supplied (ported from `codex/elastic-wrist-flare`, commit 57f2f87). Arms can carry a traveling light pulse — the `armPulse` option wires an `aArmT` attribute and an emissive-gaussian `uArmPulse` uniform through `applyArmPulse`, `setArmPulse` drives it on cartoon and standard hands, and `setHandFlash` boosts the hand skin for the beat landing.
+
 ## 0.2.0 - 2026-11-15
 
 Audit remediation wave from the 2026-11-15 audit: 53 of 55 findings fixed across security, architecture, code quality and documentation. The remaining two are by design: one waits on headset measurements, one belongs to the performance card.

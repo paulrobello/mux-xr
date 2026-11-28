@@ -34,8 +34,11 @@ export {
   validateSpan,
 } from './curved-surface';
 export {
+  ARM_PULSE_OFF,
   type ArmNearFade,
+  type ArmPulse,
   applyArmNearFade,
+  applyArmPulse,
   createElasticArm,
   DEFAULT_ARM_NEAR_FADE,
   ELASTIC_ARM_RENDER_ORDER,

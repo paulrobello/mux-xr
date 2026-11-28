@@ -2,6 +2,7 @@ export type { CartoonHandOptions } from './cartoon-hand';
 export { controlIdOf, findControl, setControlId } from './control-ids';
 export {
   type ArmNearFade,
+  type ArmPulse,
   DEFAULT_ARM_NEAR_FADE,
   ELASTIC_ARM_RENDER_ORDER,
   type WristProfile,

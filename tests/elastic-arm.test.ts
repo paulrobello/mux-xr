@@ -1,4 +1,9 @@
-import { applyArmNearFade, createElasticArm, ELASTIC_ARM_RENDER_ORDER } from '@par/xr-workspace';
+import {
+  applyArmNearFade,
+  applyArmPulse,
+  createElasticArm,
+  ELASTIC_ARM_RENDER_ORDER,
+} from '@par/xr-workspace';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -168,5 +173,47 @@ describe('elastic arm', () => {
     applyArmNearFade(material, false);
     expect(material.transparent).toBe(false);
     expect(compile()).toBe('a\n#include <opaque_fragment>\nb');
+  });
+});
+
+describe('elastic arm pulse', () => {
+  it('tags every vertex with its position along the arm', () => {
+    const arm = createElasticArm(new THREE.MeshBasicMaterial());
+    const armT = arm.mesh.geometry.getAttribute('aArmT') as THREE.BufferAttribute;
+    expect(armT.itemSize).toBe(1);
+    expect(armT.count).toBe(25 * 10 + 2);
+    expect(armT.getX(0)).toBe(0);
+    expect(armT.getX(9)).toBe(0);
+    expect(armT.getX(10)).toBeCloseTo(1 / 24, 6);
+    expect(armT.getX(240)).toBe(1);
+    expect(armT.getX(250)).toBe(0);
+    expect(armT.getX(251)).toBe(1);
+    arm.dispose();
+  });
+
+  it('wires the pulse uniform into the shader and keeps the near-eye fade hook', () => {
+    const material = new THREE.MeshStandardMaterial();
+    applyArmNearFade(material, [0.2, 0.4]);
+    const pulse = applyArmPulse(material);
+    expect(pulse).toBeInstanceOf(THREE.Vector3);
+    expect(material.customProgramCacheKey?.()).toContain('arm-pulse');
+    expect(material.customProgramCacheKey?.()).toContain('arm-near-fade');
+    const vertexMarker = '#include <begin_vertex>';
+    const fragmentMarker = '#include <emissivemap_fragment>';
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: `#include <common>\nvoid main(){\n${vertexMarker}\n}`,
+      fragmentShader: `#include <common>\nvoid main(){\n#include <opaque_fragment>\n#include ${fragmentMarker}\n}`,
+    } as unknown as Parameters<NonNullable<typeof material.onBeforeCompile>>[0];
+    material.onBeforeCompile?.(shader, {} as never);
+    const uniforms = shader.uniforms as Record<string, { value: THREE.Vector3 }>;
+    expect(uniforms.uArmPulse.value).toBe(pulse);
+    expect(shader.vertexShader).toContain('attribute float aArmT;');
+    expect(shader.vertexShader).toContain('vArmT = aArmT;');
+    expect(shader.fragmentShader).toContain('uniform vec3 uArmPulse;');
+    expect(shader.fragmentShader).toContain('totalEmissiveRadiance += emissive');
+    expect(shader.fragmentShader).toContain(
+      'diffuseColor.a *= smoothstep(0.200, 0.400, length(vViewPosition));',
+    );
   });
 });
