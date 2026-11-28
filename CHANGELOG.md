@@ -2,6 +2,16 @@
 
 All notable changes to Mux XR are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.3.1 - 2026-11-28
+
+### Changed
+
+- `@par/xr-workspace` 0.3.1: arms are solid (opaque) by default — `DEFAULT_ARM_NEAR_FADE` is now `false`, so the near-eye fade is opt-in via `armNearFade: [near, far]`. Mux XR's own hands keep their fade by passing it explicitly.
+
+### Fixed
+
+- `@par/xr-workspace` 0.3.1: re-applying the arm's near-eye fade (as the standard hand does when its GLB models finish loading) replaced the material's shader hook instead of chaining it, silently dropping the arm pulse about a second into every session. Both fade states now chain any previously installed hook, and a regression test covers the pulse-then-refade order.
+
 ## 0.3.0 - 2026-11-28
 
 ### Added

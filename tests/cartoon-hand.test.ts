@@ -290,13 +290,13 @@ describe('cartoon tracked hands', () => {
     const armMaterial = (visual: { root: THREE.Group }): THREE.MeshStandardMaterial =>
       armOf(visual).material as THREE.MeshStandardMaterial;
 
-    it('fades the arm near the eye unless told not to', () => {
-      const faded = createCartoonHand();
-      const opaque = createCartoonHand({ armNearFade: false });
+    it('keeps the arm opaque unless told to fade', () => {
+      const plain = createCartoonHand();
+      const faded = createCartoonHand({ armNearFade: [0.3, 0.55] });
+      expect(armMaterial(plain).transparent).toBe(false);
       expect(armMaterial(faded).transparent).toBe(true);
-      expect(armMaterial(opaque).transparent).toBe(false);
+      plain.dispose();
       faded.dispose();
-      opaque.dispose();
     });
 
     it('keeps a hidden arm hidden through updates', () => {

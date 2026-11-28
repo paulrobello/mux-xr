@@ -25,7 +25,8 @@ export interface WristProfile {
 export const ELASTIC_ARM_RENDER_ORDER = 900;
 /** Metres from the eye: invisible inside `near`, fully drawn beyond `far`. */
 export type ArmNearFade = readonly [near: number, far: number];
-export const DEFAULT_ARM_NEAR_FADE: ArmNearFade = [0.3, 0.55];
+/** Arms are solid by default; pass a `[near, far]` pair to fade them out near the eye. */
+export const DEFAULT_ARM_NEAR_FADE: ArmNearFade | false = false;
 
 /**
  * A bright head traveling along the arm. `head` runs 0 at the shoulder anchor to 1 at the wrist;
@@ -44,8 +45,17 @@ export const ARM_PULSE_OFF: ArmPulse = { head: 1.5, width: 0.18, intensity: 0 };
  * Wires `material` to the elastic arm's `aArmT` attribute so a pulse rides the arm's own emissive
  * colour. Returns the live uniform: mutate its x/y/z (head, width, intensity) per frame.
  */
+const armPulseUniforms = new WeakMap<THREE.Material, THREE.Vector3>();
+
+/**
+ * Wires `material` to the elastic arm's `aArmT` attribute so a pulse rides the arm's own emissive
+ * colour. Returns the live uniform: mutate its x/y/z (head, width, intensity) per frame. Calling
+ * it again on the same material re-attaches the hook and returns the same vector.
+ */
 export function applyArmPulse(material: THREE.MeshStandardMaterial): THREE.Vector3 {
-  const pulse = new THREE.Vector3(ARM_PULSE_OFF.head, ARM_PULSE_OFF.width, ARM_PULSE_OFF.intensity);
+  const pulse =
+    armPulseUniforms.get(material) ??
+    new THREE.Vector3(ARM_PULSE_OFF.head, ARM_PULSE_OFF.width, ARM_PULSE_OFF.intensity);
   const previousCompile = material.onBeforeCompile;
   const previousKey = material.customProgramCacheKey;
   material.onBeforeCompile = (shader, renderer) => {
@@ -68,6 +78,7 @@ export function applyArmPulse(material: THREE.MeshStandardMaterial): THREE.Vecto
       );
   };
   material.customProgramCacheKey = () => `${previousKey?.call(material) ?? ''}|arm-pulse`;
+  armPulseUniforms.set(material, pulse);
   return pulse;
 }
 

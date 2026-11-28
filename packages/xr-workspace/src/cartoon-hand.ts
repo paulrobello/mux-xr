@@ -20,7 +20,7 @@ export type { HandSurfaceTheme, HandTheme } from './hand-colors';
 export interface CartoonHandOptions {
   /** Draw the elastic arm. Defaults to true. */
   arm?: boolean;
-  /** Fade the arm out near the eye. Defaults to DEFAULT_ARM_NEAR_FADE; false keeps it opaque. */
+  /** Fade the arm out near the eye. Defaults to false: arms are solid unless asked to fade. */
   armNearFade?: ArmNearFade | false;
   /** Wire the arm shader for a traveling light pulse (see setArmPulse). Defaults to false. */
   armPulse?: boolean;
@@ -177,6 +177,10 @@ export function createCartoonHand(options: CartoonHandOptions = {}): CartoonHand
   mesh.raycast = () => undefined;
   const armMaterial = material.clone();
   const armNearFade = options.armNearFade ?? DEFAULT_ARM_NEAR_FADE;
+  // Hooks as they arrived, so reapplyArmMaterial can rebuild fade and pulse from a clean base
+  // instead of stacking wraps every re-application.
+  const armOriginalCompile = armMaterial.onBeforeCompile;
+  const armOriginalKey = armMaterial.customProgramCacheKey;
   applyArmNearFade(armMaterial, armNearFade);
   const arm = createElasticArm(armMaterial);
   arm.setVisible(options.arm ?? true);
@@ -575,7 +579,10 @@ export function createCartoonHand(options: CartoonHandOptions = {}): CartoonHand
       material.emissiveIntensity = 0.6 * (1 + 2.5 * handFlash);
     },
     reapplyArmMaterial() {
+      armMaterial.onBeforeCompile = armOriginalCompile;
+      armMaterial.customProgramCacheKey = armOriginalKey;
       applyArmNearFade(armMaterial, armNearFade);
+      if (armPulse) applyArmPulse(armMaterial);
       if (armGlow) armMaterial.emissive.copy(armGlow);
     },
     dispose() {

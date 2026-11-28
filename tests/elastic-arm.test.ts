@@ -216,4 +216,20 @@ describe('elastic arm pulse', () => {
       'diffuseColor.a *= smoothstep(0.200, 0.400, length(vViewPosition));',
     );
   });
+
+  it('returns the same pulse uniform when applied twice', () => {
+    const material = new THREE.MeshStandardMaterial();
+    const first = applyArmPulse(material);
+    const second = applyArmPulse(material);
+    expect(second).toBe(first);
+    expect(material.customProgramCacheKey?.()).toContain('arm-pulse');
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: `#include <common>\nvoid main(){\n#include <begin_vertex>\n}`,
+      fragmentShader: `#include <common>\nvoid main(){\n#include <emissivemap_fragment>\n}`,
+    } as unknown as Parameters<NonNullable<typeof material.onBeforeCompile>>[0];
+    material.onBeforeCompile?.(shader, {} as never);
+    const uniforms = shader.uniforms as Record<string, { value: THREE.Vector3 }>;
+    expect(uniforms.uArmPulse.value).toBe(first);
+  });
 });

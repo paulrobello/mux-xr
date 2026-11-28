@@ -266,7 +266,7 @@ describe('standard XR hand', () => {
   );
 
   it('keeps the arm fade, glow and visibility through the model load', async () => {
-    const hand = createStandardHand({ loader: parsedLoader() });
+    const hand = createStandardHand({ loader: parsedLoader(), armNearFade: [0.1, 0.3] });
     hand.setArmGlow('#ff0000');
     hand.setArmVisible(false);
     await hand.assetReady;
@@ -280,6 +280,26 @@ describe('standard XR hand', () => {
     expect(material.emissive.getHex()).toBe(0xff0000);
     hand.setArmGlow(null);
     expect(material.emissive.getHex()).toBe(dim('#3366ff'));
+    hand.dispose();
+  });
+
+  it('keeps the arm pulse wired after the model load reapplies the arm material', async () => {
+    const hand = createStandardHand({ loader: parsedLoader(), armPulse: true });
+    await hand.assetReady;
+    const arm = hand.root.getObjectByName('elastic-hand-arm') as THREE.Mesh;
+    const material = arm.material as THREE.MeshStandardMaterial;
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: '#include <common>\nvoid main(){\n#include <begin_vertex>\n}',
+      fragmentShader:
+        '#include <common>\nvoid main(){\n#include <opaque_fragment>\n#include <emissivemap_fragment>\n}',
+    } as unknown as Parameters<NonNullable<typeof material.onBeforeCompile>>[0];
+    material.onBeforeCompile?.(shader, {} as never);
+    const uniforms = shader.uniforms as Record<string, { value: THREE.Vector3 }>;
+    expect(uniforms.uArmPulse?.value).toBeInstanceOf(THREE.Vector3);
+    expect(shader.fragmentShader).toContain('totalEmissiveRadiance += mix(emissive');
+    hand.setArmPulse({ head: 0.4, width: 0.2, intensity: 1.5 });
+    expect(uniforms.uArmPulse.value.x).toBe(0.4);
     hand.dispose();
   });
 
