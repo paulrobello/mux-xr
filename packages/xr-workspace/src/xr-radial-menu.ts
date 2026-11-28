@@ -44,6 +44,8 @@ export function createXrRadialMenu<Action extends string>(
   let generation = 0;
   let previousTime: number | undefined;
   let disposed = false;
+  // An opening asked for by the host (a wrist button), honoured on the next update that allows it.
+  let requested: { source: XRInputSource; time: number } | undefined;
 
   function close() {
     menu?.close();
@@ -90,6 +92,7 @@ export function createXrRadialMenu<Action extends string>(
   }
   function reset() {
     discardMenu();
+    requested = undefined;
     gesture.reset();
     pressed.clear();
     triggerStart.clear();
@@ -144,7 +147,15 @@ export function createXrRadialMenu<Action extends string>(
       ) {
         close();
       }
-      const candidate = sticksDown === 0 ? toggle : sticksDown === 1 ? opening : undefined;
+      if (
+        requested &&
+        (menu?.root.visible ||
+          time - requested.time > 1 ||
+          !Array.from(frame.session.inputSources).includes(requested.source))
+      )
+        requested = undefined;
+      const candidate =
+        requested?.source ?? (sticksDown === 0 ? toggle : sticksDown === 1 ? opening : undefined);
       if (!menu?.root.visible && candidate && !gripHeld && items.length >= 2) {
         const viewer = frame.getViewerPose(reference);
         if (
@@ -164,6 +175,7 @@ export function createXrRadialMenu<Action extends string>(
           nav?.update(candidate, { pressed: false, x: 0, y: 0 });
           nav?.update(candidate, { pressed: true, x: 0, y: 0 });
         }
+        requested = undefined;
       }
       if (owner?.hand && menu?.interactive && handPose) {
         aim.position.copy(handPose.transform.position);
@@ -239,6 +251,22 @@ export function createXrRadialMenu<Action extends string>(
         if (press.action && press.action !== 'cancel') dispatch(press.action);
       }
       return true;
+    },
+    /** Opens the wheel for `source` at the next update, as a stick click or ring pinch would. */
+    requestOpen(source: XRInputSource) {
+      if (!disposed) requested = { source, time: previousTime ?? 0 };
+    },
+    /** World positions of the open wheel's wedges and cancel hub, for diagnostics. */
+    targets(): { action: Choice<Action>; position: THREE.Vector3 }[] {
+      const found = new Map<Choice<Action>, THREE.Vector3>();
+      if (!menu?.root.visible) return [];
+      menu.root.updateWorldMatrix(true, true);
+      menu.root.traverse((object) => {
+        const action = (object as THREE.Mesh).isMesh ? menu?.actionAt(object) : null;
+        if (action && !found.has(action))
+          found.set(action, new THREE.Box3().setFromObject(object).getCenter(new THREE.Vector3()));
+      });
+      return [...found].map(([action, position]) => ({ action, position }));
     },
     reset,
     dispose() {

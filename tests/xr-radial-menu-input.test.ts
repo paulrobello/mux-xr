@@ -67,3 +67,169 @@ test('either controller can confirm its pressed ray target on a stick-opened men
   menu.dispose();
   expect(scene.children).toHaveLength(0);
 });
+
+function controller(handedness: XRHandedness, position = new THREE.Vector3(2, 0, 0)) {
+  const stick = { pressed: false };
+  const source = {
+    handedness,
+    gripSpace: {},
+    targetRaySpace: {},
+    gamepad: { buttons: [{}, {}, {}, stick], axes: [0, 0, 0, 0] },
+  } as unknown as XRInputSource;
+  return { stick, source, position };
+}
+
+function handSource() {
+  return {
+    handedness: 'left' as XRHandedness,
+    hand: { get: (name: string) => (name === 'wrist' ? {} : null) },
+    targetRaySpace: {},
+  } as unknown as XRInputSource;
+}
+
+function makeFrame(sources: XRInputSource[]) {
+  const orientation = new THREE.Quaternion();
+  return {
+    session: { inputSources: sources },
+    getViewerPose: () => ({ transform: { position: new THREE.Vector3(), orientation } }),
+    getPose: () => ({
+      transform: { orientation, position: new THREE.Vector3(0.3, 0, -0.5) },
+    }),
+    getJointPose: () => ({ transform: { orientation, position: new THREE.Vector3() } }),
+  } as unknown as XRFrame;
+}
+
+test('requestOpen opens the wheel at the next update and the requested source confirms a wedge', () => {
+  const scene = new THREE.Scene();
+  const dispatch = vi.fn();
+  const menu = createXrRadialMenu(scene, dispatch);
+  const items = [
+    { id: 'alpha', label: 'Alpha' },
+    { id: 'beta', label: 'Beta' },
+  ];
+  const opener = controller('left');
+  const frame = makeFrame([opener.source]);
+  let time = 0;
+  const ref = {} as XRReferenceSpace;
+  const tick = () => {
+    time += 1 / 60;
+    menu.update(frame, ref, time, items, false);
+  };
+  menu.requestOpen(opener.source);
+  expect(menu.isModal).toBe(false);
+  tick();
+  expect(menu.isModal).toBe(true);
+  for (let i = 0; i < 48; i++) tick();
+  // A released stick highlights nothing; tilt toward the first wedge to select it.
+  const axes = opener.source.gamepad?.axes as number[];
+  axes[2] = 0;
+  axes[3] = -1;
+  tick();
+  menu.handleSelectStart(opener.source);
+  expect(menu.handleSelect(opener.source)).toBe(true);
+  expect(dispatch).toHaveBeenCalledWith('alpha');
+  menu.dispose();
+  expect(scene.children).toHaveLength(0);
+});
+
+test('requestOpen opens for a hand source like a ring pinch would', () => {
+  const scene = new THREE.Scene();
+  const dispatch = vi.fn();
+  const menu = createXrRadialMenu(scene, dispatch);
+  const items = [
+    { id: 'alpha', label: 'Alpha' },
+    { id: 'beta', label: 'Beta' },
+  ];
+  const source = handSource();
+  const frame = makeFrame([source]);
+  let time = 0;
+  const ref = {} as XRReferenceSpace;
+  const tick = () => {
+    time += 1 / 60;
+    menu.update(frame, ref, time, items, false);
+  };
+  menu.requestOpen(source);
+  tick();
+  expect(menu.isModal).toBe(true);
+  for (let i = 0; i < 48; i++) tick();
+  // The hand owns the wheel without a stick press, and targets() lists the wedges.
+  const byAction = new Map(menu.targets().map((t) => [t.action, t.position]));
+  expect([...byAction.keys()].sort()).toEqual(['alpha', 'beta', 'cancel']);
+  for (let i = 0; i < 5; i++) tick();
+  expect(menu.isModal).toBe(true);
+  menu.reset();
+  expect(menu.isModal).toBe(false);
+  expect(menu.targets()).toEqual([]);
+  menu.dispose();
+});
+
+test('a requestOpen expires after one second while opening is impossible', () => {
+  const scene = new THREE.Scene();
+  const dispatch = vi.fn();
+  const menu = createXrRadialMenu(scene, dispatch);
+  const items = [
+    { id: 'alpha', label: 'Alpha' },
+    { id: 'beta', label: 'Beta' },
+  ];
+  const opener = controller('left');
+  const frame = makeFrame([opener.source]);
+  let time = 1;
+  const ref = {} as XRReferenceSpace;
+  const tick = (busy: boolean) => {
+    time += 1 / 60;
+    menu.update(frame, ref, time, items, busy);
+  };
+  tick(false); // establish previousTime
+  menu.requestOpen(opener.source);
+  for (let i = 0; i < 61; i++) tick(true); // opening blocked; request survives until past 1 s
+  expect(menu.isModal).toBe(false);
+  tick(false);
+  expect(menu.isModal).toBe(false);
+  menu.dispose();
+});
+
+test('a requestOpen is dropped when the menu is open or the source leaves the session', () => {
+  const scene = new THREE.Scene();
+  const dispatch = vi.fn();
+  const menu = createXrRadialMenu(scene, dispatch);
+  const items = [
+    { id: 'alpha', label: 'Alpha' },
+    { id: 'beta', label: 'Beta' },
+  ];
+  const first = controller('left');
+  const second = controller('right');
+  const frame = makeFrame([first.source, second.source]);
+  let time = 0;
+  const ref = {} as XRReferenceSpace;
+  const tick = () => {
+    time += 1 / 60;
+    menu.update(frame, ref, time, items, false);
+  };
+  tick();
+  first.stick.pressed = true;
+  tick();
+  first.stick.pressed = false;
+  tick();
+  expect(menu.isModal).toBe(true);
+  for (let i = 0; i < 48; i++) tick();
+  menu.requestOpen(second.source);
+  tick();
+  expect(menu.isModal).toBe(true);
+  expect(menu.targets()).toHaveLength(3);
+  // Close and confirm the dropped request does not linger.
+  first.stick.pressed = true;
+  tick();
+  first.stick.pressed = false;
+  for (let i = 0; i < 20; i++) tick();
+  expect(menu.isModal).toBe(false);
+  tick();
+  expect(menu.isModal).toBe(false);
+  // A request whose source leaves the session clears instead of firing later.
+  menu.requestOpen(second.source);
+  (frame.session as unknown as { inputSources: XRInputSource[] }).inputSources = [first.source];
+  tick();
+  expect(menu.isModal).toBe(false);
+  tick();
+  expect(menu.isModal).toBe(false);
+  menu.dispose();
+});
