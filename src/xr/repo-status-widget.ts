@@ -7,6 +7,7 @@ import type {
   RepoStatusReport,
 } from '../host-repo-status';
 import { formatAge } from '../workspace/agent-roster';
+import { getAction } from './panel-actions';
 import type { FocusedPaneConsumer } from './widget-types';
 import { disposeOwned, type Widget } from './widgets';
 
@@ -285,7 +286,7 @@ export function createRepoStatusWidget(
   root.traverse((object) => {
     object.userData.widgetId = widgetId;
     object.userData.widgetKind = REPO_STATUS_KIND;
-    if (!object.userData.inputAction) object.userData.inputAction = 'grabWidget';
+    if (!getAction(object)?.type) object.userData.inputAction = 'grabWidget';
   });
   root.userData.scaleLimits = [0.25, 2];
   render(Date.now());

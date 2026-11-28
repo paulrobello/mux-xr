@@ -13,6 +13,7 @@ vi.mock('three', async (importOriginal) =>
 
 import * as THREE from 'three';
 import type { PaneDescriptor, TerminalSurface } from '../../src/contracts';
+import { getAction } from '../../src/xr/panel-actions';
 import type { createWorkspaceScene } from '../../src/xr/scene';
 import { terminalWarpPoint } from '../../src/xr/terminal-warp';
 import { WIDGET_REGISTRY } from '../../src/xr/widget-registry';
@@ -101,7 +102,7 @@ describe('native XR controller event routing', () => {
     // A flat Transcript heading names the speech-to-text box from just above its top edge.
     const heading = workspace.scene.getObjectByName('xr-dictation-transcript-heading');
     expect(heading?.userData.labelText).toBe('Transcript');
-    expect(heading?.userData.inputAction).toBe('noop');
+    expect(getAction(heading)?.type).toBe('noop');
     const top = (label?.position.y ?? 0) + Number(label?.userData.labelHeight) / 2;
     const bottom = (heading?.position.y ?? 0) - Number(heading?.userData.labelHeight) / 2;
     expect(bottom).toBeGreaterThan(top);
@@ -560,7 +561,7 @@ describe('native XR controller event routing', () => {
     const controls = (objectWithData(workspace, { inputAction: 'close' }).parent?.children ?? [])
       .filter(
         (child) =>
-          ['close', 'grabInput', 'toggleWidget'].includes(child.userData.inputAction) &&
+          ['close', 'grabInput', 'toggleWidget'].includes(getAction(child)?.type ?? '') &&
           child.name !== 'input-backdrop',
       )
       .map((child) => {
@@ -778,7 +779,7 @@ describe('native XR controller event routing', () => {
     // A HUD notice row shows but never selects.
     vi.mocked(actions.selectPane).mockClear();
     const notice = feed.getObjectByName('bell-feed-row-1')?.getObjectByName('bell-feed-row-plate');
-    expect(notice?.userData.inputAction).toBe('grabWidget');
+    expect(getAction(notice)?.type).toBe('grabWidget');
     expect(notice?.userData.bellPaneId).toBeUndefined();
     // A bell for a pane that left the tree selects nothing.
     build.ring(false);
@@ -863,7 +864,7 @@ describe('native XR controller event routing', () => {
       const { workspace, container } = fixture();
       const hud = workspace.scene.getObjectByName('xr-workspace-hud');
       const overlays = hud?.children.filter((child) => child.userData.hudOverlay) ?? [];
-      expect(overlays.map((child) => String(child.userData.inputAction)).sort()).toEqual([
+      expect(overlays.map((child) => String(getAction(child)?.type)).sort()).toEqual([
         'dismissNotice',
         'dismissNotice',
         'noop',
@@ -987,7 +988,7 @@ describe('native XR controller event routing', () => {
         const roots = spawnAll(workspace);
         const hud = workspace.scene.getObjectByName('xr-workspace-hud');
         if (!hud) throw new Error('HUD missing');
-        const exit = hud.children.find((child) => child.userData.inputAction === 'exit');
+        const exit = hud.children.find((child) => getAction(child)?.type === 'exit');
         if (!exit) throw new Error('HUD Exit missing');
         let blocked = 0;
         for (const offsetY of [0.78 - eyeHeight, -0.65]) {
@@ -995,10 +996,10 @@ describe('native XR controller event routing', () => {
           hud.quaternion.identity();
           workspace.setNotice('Overlay check');
           for (const child of hud.children)
-            if (child.userData.inputAction === 'reloadUpdate') child.visible = true;
+            if (getAction(child)?.type === 'reloadUpdate') child.visible = true;
           workspace.scene.updateMatrixWorld(true);
           for (const child of hud.children) {
-            const action = String(child.userData.inputAction);
+            const action = String(getAction(child)?.type);
             if (!child.visible || ['noop', 'grabInput', 'undefined'].includes(action)) continue;
             const target = child.getWorldPosition(new THREE.Vector3());
             const widgetHit = firstWidgetHit(roots, target);
@@ -1019,7 +1020,7 @@ describe('native XR controller event routing', () => {
             if (!widgetHit) continue;
             blocked += 1;
             const pane = widgetHit.object.userData.agentPaneId;
-            if (widgetHit.object.userData.inputAction === 'selectAgentPane' && pane)
+            if (getAction(widgetHit.object)?.type === 'selectAgentPane' && pane)
               if (['pane-a', 'pane-b'].includes(String(pane)))
                 expect(actions.selectPane).toHaveBeenLastCalledWith(pane);
               else expect(workspace.state.notice).toBe('That agent pane is no longer open');
@@ -1046,9 +1047,7 @@ describe('native XR controller event routing', () => {
           hud.updateMatrixWorld(true);
           for (const child of hud.children) {
             const target = child.getWorldPosition(new THREE.Vector3());
-            expect(firstWidgetHit([timer], target), String(child.userData.inputAction)).toBe(
-              undefined,
-            );
+            expect(firstWidgetHit([timer], target), String(getAction(child)?.type)).toBe(undefined);
             checked += 1;
           }
         }
@@ -1259,7 +1258,7 @@ describe('native XR controller event routing', () => {
       const hud = workspace.scene.getObjectByName('xr-workspace-hud');
       if (!hud) throw new Error('HUD missing');
       recenterHud(hud);
-      const reload = hud.children.find((child) => child.userData.inputAction === 'reloadUpdate');
+      const reload = hud.children.find((child) => getAction(child)?.type === 'reloadUpdate');
       if (!reload) throw new Error('HUD Reload missing');
       reload.visible = true;
       workspace.scene.updateMatrixWorld(true);
@@ -1279,7 +1278,7 @@ describe('native XR controller event routing', () => {
       const roots = spawnAll(workspace);
       const hud = workspace.scene.getObjectByName('xr-workspace-hud');
       if (!hud) throw new Error('HUD missing');
-      const exit = hud.children.find((child) => child.userData.inputAction === 'exit');
+      const exit = hud.children.find((child) => getAction(child)?.type === 'exit');
       const board = roots[2];
       if (!exit || !board) throw new Error('missing');
       // Put Exit directly behind the right end of the board's first row.
@@ -1293,7 +1292,7 @@ describe('native XR controller event routing', () => {
       workspace.scene.updateMatrixWorld(true);
       const target = exit.getWorldPosition(new THREE.Vector3());
       const widgetHit = firstWidgetHit(roots, target);
-      expect(widgetHit?.object.userData.inputAction).toBe('selectAgentPane');
+      expect(getAction(widgetHit?.object)?.type).toBe('selectAgentPane');
       aim(workspace, target).dispatchEvent({ type: 'selectstart' } as never);
       expect(exit.userData.labelText).toBe('Exit');
       expect(actions.selectPane).toHaveBeenLastCalledWith('pane-a');

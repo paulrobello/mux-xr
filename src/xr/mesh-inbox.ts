@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { HostFeedFailure, HostFeedSource } from '../host-feed';
 import { type AgentRosterRow, formatAge } from '../workspace/agent-roster';
 import { createFeedPoller, FEED_FAILURE_TEXT, isWidgetShown } from './feed-poller';
+import { getAction } from './panel-actions';
 import type { AgentRosterConsumer } from './widget-types';
 import { disposeOwned, type Widget } from './widgets';
 
@@ -378,7 +379,7 @@ export function createMeshInboxWidget(
   root.traverse((object) => {
     object.userData.widgetId = widgetId;
     object.userData.widgetKind = MESH_INBOX_KIND;
-    if (!object.userData.inputAction) object.userData.inputAction = 'grabWidget';
+    if (!getAction(object)?.type) object.userData.inputAction = 'grabWidget';
   });
   root.userData.scaleLimits = [0.25, 2];
   render(clock());

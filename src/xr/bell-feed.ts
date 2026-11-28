@@ -1,6 +1,7 @@
 import { applyUIEnvironment, createScalableLabel, updateScalableLabel } from '@par/xr-workspace';
 import * as THREE from 'three';
 import { formatAge } from '../workspace/agent-roster';
+import { getAction } from './panel-actions';
 import type { BellFeedConsumer, BellFeedEntry } from './widget-types';
 import { disposeOwned, type Widget } from './widgets';
 
@@ -317,7 +318,7 @@ export function createBellFeedWidget(
   root.traverse((object) => {
     object.userData.widgetId = widgetId;
     object.userData.widgetKind = 'bell-feed';
-    if (!object.userData.inputAction) object.userData.inputAction = 'grabWidget';
+    if (!getAction(object)?.type) object.userData.inputAction = 'grabWidget';
   });
   render();
   return { root, update, dispose, setBellFeed, setPointed };

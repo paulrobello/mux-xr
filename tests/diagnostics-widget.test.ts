@@ -27,6 +27,7 @@ import {
   hasUnseenDiagnostics,
   markDiagnosticsSeen,
 } from '../src/xr/diagnostics-widget';
+import { getAction } from '../src/xr/panel-actions';
 
 const NOW = 1_800_000_000_000;
 
@@ -104,7 +105,7 @@ describe('diagnostics widget', () => {
     widget.setEntries(diagnostics.entries());
     expect(shownRows(widget)).toHaveLength(1);
     const clearButton = named(widget, 'diagnostics-clear');
-    expect(clearButton.userData.inputAction).toBe('widgetControl');
+    expect(getAction(clearButton)?.type).toBe('widgetControl');
     expect(clearButton.userData.diagnosticsAction).toBe('clear');
     widget.activate?.(clearButton);
     expect(diagnostics.entries()).toHaveLength(0);

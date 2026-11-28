@@ -6,6 +6,7 @@ import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import type * as THREE from 'three';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { prepareQuestFixture } from './prepare-quest-fixture';
 
@@ -168,10 +169,10 @@ try {
       let target: THREE.Object3D | undefined;
       let hasPane = false;
       root?.traverse((object) => {
-        if (object.userData.inputAction === 'pane') hasPane = true;
+        if (getAction(object)?.type === 'pane') hasPane = true;
         if (
           !target &&
-          object.userData.inputAction === 'hierarchyNode' &&
+          getAction(object)?.type === 'hierarchyNode' &&
           object.userData.hierarchyPath?.length === length + 1
         )
           target = object;
@@ -200,7 +201,7 @@ try {
         (window as unknown as FixtureWindow).__designScene.scene
           .getObjectByName('hierarchy-navigator')
           ?.traverse((object) => {
-            if (object.userData.inputAction === 'createPane') found = true;
+            if (getAction(object)?.type === 'createPane') found = true;
           });
         return found;
       });
@@ -213,7 +214,7 @@ try {
     const w = window as unknown as FixtureWindow;
     let target: THREE.Object3D | undefined;
     w.__designScene.scene.getObjectByName('hierarchy-navigator')?.traverse((object) => {
-      if (!target && object.userData.inputAction === 'pane') target = object;
+      if (!target && getAction(object)?.type === 'pane') target = object;
     });
     if (!target) throw new Error('No existing pane available from hierarchy');
     target.name = '__hierarchy-pane-target';
@@ -240,7 +241,7 @@ try {
     const scene = (window as unknown as FixtureWindow).__designScene;
     let found = false;
     scene.scene.traverse((object) => {
-      if (object.userData.inputAction === 'hierarchyStyle') found = true;
+      if (getAction(object)?.type === 'hierarchyStyle') found = true;
     });
     return found;
   });
@@ -248,7 +249,7 @@ try {
     const scene = (window as unknown as FixtureWindow).__designScene.scene;
     let target: THREE.Object3D | undefined;
     scene.traverse((object) => {
-      if (!target && object.userData.inputAction === 'hierarchyStyle') target = object;
+      if (!target && getAction(object)?.type === 'hierarchyStyle') target = object;
     });
     if (!target) throw new Error('Native hierarchy style control missing');
     target.name = '__hierarchy-style-target';

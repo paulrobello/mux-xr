@@ -8,6 +8,7 @@ import {
   formatLocalTime,
   isWidgetShown,
 } from './feed-poller';
+import { getAction } from './panel-actions';
 import { disposeOwned, type Widget } from './widgets';
 
 export const BOOKING_TIMELINE_KIND = 'booking-timeline';
@@ -459,7 +460,7 @@ export function createBookingTimelineWidget(
   root.traverse((object) => {
     object.userData.widgetId = widgetId;
     object.userData.widgetKind = BOOKING_TIMELINE_KIND;
-    if (!object.userData.inputAction) object.userData.inputAction = 'grabWidget';
+    if (!getAction(object)?.type) object.userData.inputAction = 'grabWidget';
   });
   root.userData.scaleLimits = [0.25, 2];
   render(clock());

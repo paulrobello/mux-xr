@@ -31,6 +31,7 @@ import {
   createBellFeedWidget,
   liveBellFeed,
 } from '../src/xr/bell-feed';
+import { getAction } from '../src/xr/panel-actions';
 
 const NOW = 1_800_000_000_000;
 
@@ -233,12 +234,12 @@ describe('bell feed widget', () => {
     expect(rows.map((row) => part(row, 'bell').visible)).toEqual([true, false, true]);
     expect(rows.map((row) => part(row, 'note').visible)).toEqual([false, true, false]);
     for (const child of (rows[0] as THREE.Object3D).children) {
-      expect(child.userData.inputAction).toBe('selectBellPane');
+      expect(getAction(child)?.type).toBe('selectBellPane');
       expect(child.userData.bellPaneId).toBe('%2');
       expect(child.userData.widgetKind).toBe('bell-feed');
     }
     for (const child of (rows[1] as THREE.Object3D).children) {
-      expect(child.userData.inputAction).toBe('grabWidget');
+      expect(getAction(child)?.type).toBe('grabWidget');
       expect(child.userData.bellPaneId).toBeUndefined();
     }
     // The clipped notice keeps its full text in the hover help.
@@ -266,8 +267,7 @@ describe('bell feed widget', () => {
     expect(named(widget, 'bell-feed-overflow').visible).toBe(false);
     const freed = widget.root.getObjectByName(`bell-feed-row-${BELL_FEED_MAX_ROWS}`);
     expect(freed?.visible).toBe(false);
-    for (const child of freed?.children ?? [])
-      expect(child.userData.inputAction).toBe('grabWidget');
+    for (const child of freed?.children ?? []) expect(getAction(child)?.type).toBe('grabWidget');
     widget.dispose();
   });
 

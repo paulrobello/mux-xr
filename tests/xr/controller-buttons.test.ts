@@ -13,6 +13,7 @@ vi.mock('three', async (importOriginal) =>
 
 import * as THREE from 'three';
 import { DEFAULT_BUTTON_MAP } from '../../src/workspace/controller-buttons';
+import { getAction } from '../../src/xr/panel-actions';
 import {
   aimControllerAtScreen,
   connectController,
@@ -684,7 +685,7 @@ describe('native XR controller event routing', () => {
     if (!hud) throw new Error('HUD missing');
     const actions: string[] = [];
     hud.traverse((object) => {
-      if (object.userData.inputAction) actions.push(object.userData.inputAction as string);
+      if (getAction(object)?.type) actions.push(getAction(object)?.type as string);
     });
     expect(actions).not.toContain('toggleRadial');
     expect(actions).toContain('exit');
@@ -698,7 +699,7 @@ describe('native XR controller event routing', () => {
     const controls = workspace.scene.getObjectByName('xr-input-controls') ?? workspace.scene;
     const boxes = new Map<string, THREE.Box3>();
     controls.traverse((object) => {
-      const action = object.userData.inputAction as string | undefined;
+      const action = getAction(object)?.type as string | undefined;
       if (action && object instanceof THREE.Mesh && !boxes.has(action))
         boxes.set(action, new THREE.Box3().setFromObject(object));
     });
@@ -772,7 +773,7 @@ describe('native XR controller event routing', () => {
     openRadialMenu(gamepad, 0);
     const radial = workspace.scene.getObjectByName('radial-menu');
     expect(radial?.visible).toBe(true);
-    expect(radial?.userData.inputAction).toBe('grabRadial');
+    expect(getAction(radial)?.type).toBe('grabRadial');
     const sendsBeforeEarlySelection = (actions.sendKey as ReturnType<typeof vi.fn>).mock.calls
       .length;
     expect(workspace.scene.getObjectByName('xr-keyboard-controls')).toBeUndefined();

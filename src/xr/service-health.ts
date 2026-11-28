@@ -7,6 +7,7 @@ import {
 import * as THREE from 'three';
 import type { HostFeedFailure, HostFeedSource } from '../host-feed';
 import { createFeedPoller, FEED_FAILURE_TEXT, isWidgetShown } from './feed-poller';
+import { getAction } from './panel-actions';
 import { disposeOwned, type Widget } from './widgets';
 
 export const SERVICE_HEALTH_KIND = 'service-health';
@@ -393,7 +394,7 @@ export function createServiceHealthWidget(
   root.traverse((object) => {
     object.userData.widgetId = widgetId;
     object.userData.widgetKind = SERVICE_HEALTH_KIND;
-    if (!object.userData.inputAction) object.userData.inputAction = 'grabWidget';
+    if (!getAction(object)?.type) object.userData.inputAction = 'grabWidget';
   });
   root.userData.scaleLimits = [0.25, 2];
   render(clock());

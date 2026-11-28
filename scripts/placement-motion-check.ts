@@ -6,6 +6,7 @@ import { extname, join, normalize, resolve } from 'node:path';
 import { chromium } from 'playwright';
 import type * as THREE from 'three';
 import { workspaceFloorY } from '../src/xr/floor-layout';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { prepareQuestFixture } from './prepare-quest-fixture';
 
@@ -133,7 +134,7 @@ try {
     w.__placementScene.scene.traverse((object) => {
       if (
         !target &&
-        object.userData.inputAction === 'toggleWidget' &&
+        getAction(object)?.type === 'toggleWidget' &&
         object.userData.widgetKind === 'digital-clock'
       )
         target = object;
@@ -157,7 +158,7 @@ try {
     if (!clock) throw new Error('Clock missing after activation');
     let body: THREE.Object3D | undefined;
     clock.traverse((object) => {
-      if (!body && (object as THREE.Mesh).isMesh && object.userData.inputAction === 'grabWidget')
+      if (!body && (object as THREE.Mesh).isMesh && getAction(object)?.type === 'grabWidget')
         body = object;
     });
     if (!body) throw new Error('Clock grip body missing');

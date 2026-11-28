@@ -7,6 +7,7 @@ import { chromium } from 'playwright';
 import type * as THREE from 'three';
 import type { TerminalSurface } from '../src/contracts';
 import type { SpeechInput } from '../src/speech-input';
+import { getAction } from '../src/xr/panel-actions';
 import type { WorkspaceScene } from '../src/xr/scene';
 import { prepareQuestFixture } from './prepare-quest-fixture';
 
@@ -155,7 +156,7 @@ const clickAction = async (action: string, value: string): Promise<void> => {
       w.__scene.scene.traverse((object) => {
         if (
           !found &&
-          object.userData.inputAction === action &&
+          getAction(object)?.type === action &&
           (object.userData.dictationAction === value || object.userData.key === value)
         )
           found = object;
@@ -289,7 +290,7 @@ try {
         root?.traverse((object) => {
           if (
             !target &&
-            object.userData.inputAction === 'hierarchyNode' &&
+            getAction(object)?.type === 'hierarchyNode' &&
             object.userData.hierarchyPath?.length === length + 1 &&
             // The roster branch only holds panes, so descending it cannot reach a child branch.
             !String(object.userData.hierarchyPath[0]).startsWith('agents:')

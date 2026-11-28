@@ -14,6 +14,7 @@ import {
   MuxTreeWorkspaceSchema,
   ServerMessageSchema,
 } from '../src/terminal/vendor/terminal_pb';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { assert, requirePrivateTest, waitFor } from './lib/harness';
 import { prepareQuestFixture } from './prepare-quest-fixture';
@@ -111,8 +112,12 @@ async function nativeAction(
       w.__questScene.traverse((object) => {
         if (
           !target &&
-          object.userData.inputAction === action &&
-          Object.entries(expected).every(([key, value]) => object.userData[key] === value)
+          getAction(object)?.type === action &&
+          Object.entries(expected).every(([key, value]) =>
+            key === 'inputAction'
+              ? getAction(object)?.type === value
+              : object.userData[key] === value,
+          )
         )
           target = object;
       });

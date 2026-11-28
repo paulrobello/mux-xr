@@ -25,6 +25,7 @@ import {
   weatherIconKind,
   weatherView,
 } from '@par/xr-workspace';
+import { getAction } from '../src/xr/panel-actions';
 
 const REPORT: WeatherReport = {
   zip: '95814',
@@ -115,7 +116,7 @@ describe('weather widget', () => {
     // Every drawn part stays grabbable and tagged as this widget.
     root.traverse((object) => {
       expect(object.userData.widgetKind).toBe('weather');
-      expect(object.userData.inputAction).toBeTruthy();
+      expect(getAction(object)?.type).toBeTruthy();
     });
     widget.update(Date.now() + 1000);
     expect(fetchWeather).toHaveBeenCalledTimes(1);

@@ -4,6 +4,7 @@ import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import type * as THREE from 'three';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { requirePrivateTest } from './lib/harness';
 import { prepareQuestFixture } from './prepare-quest-fixture';
@@ -108,7 +109,7 @@ try {
     let button: THREE.Object3D | undefined;
     w.__designScene.scene.traverse((object) => {
       if (
-        object.userData.inputAction === 'windowPreference' &&
+        getAction(object)?.type === 'windowPreference' &&
         object.userData.preference === 'focusDistance' &&
         object.userData.delta > 0
       )

@@ -18,6 +18,7 @@ import {
   type ServerMessage,
   ServerMessageSchema,
 } from '../src/terminal/vendor/terminal_pb';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { prepareQuestFixture } from './prepare-quest-fixture';
 
@@ -335,7 +336,7 @@ try {
     w.__selectionScene.scene.updateMatrixWorld(true);
     let paste: THREE.Object3D | undefined;
     w.__selectionScene.scene.traverse((object) => {
-      if (!paste && object.userData.inputAction === 'pasteClipboard') paste = object;
+      if (!paste && getAction(object)?.type === 'pasteClipboard') paste = object;
     });
     if (!paste) throw new Error('Native Paste button missing');
     const controller = w.__questControllers[0];
@@ -362,7 +363,7 @@ try {
     scene.scene.updateMatrixWorld(true);
     let paste: THREE.Object3D | undefined;
     scene.scene.traverse((object) => {
-      if (!paste && object.userData.inputAction === 'pasteClipboard') paste = object;
+      if (!paste && getAction(object)?.type === 'pasteClipboard') paste = object;
     });
     if (!paste) throw new Error('Native Paste button missing on confirm');
     const controller = w.__questControllers[0];
@@ -408,7 +409,7 @@ try {
     scene.scene.updateMatrixWorld(true);
     let paste: THREE.Object3D | undefined;
     scene.scene.traverse((object) => {
-      if (!paste && object.userData.inputAction === 'pasteClipboard') paste = object;
+      if (!paste && getAction(object)?.type === 'pasteClipboard') paste = object;
     });
     if (!paste) throw new Error('Native Paste button missing');
     const controller = w.__questControllers[0];

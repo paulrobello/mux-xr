@@ -15,6 +15,7 @@ import { createHandContact } from '@par/xr-workspace';
 import * as THREE from 'three';
 import { DEFAULT_BUTTON_MAP } from '../../src/workspace/controller-buttons';
 import type { DeskWindowIntersection } from '../../src/xr/desk-window';
+import { getAction } from '../../src/xr/panel-actions';
 import { measurePanelBounds } from '../../src/xr/panel-bounds';
 import type { createWorkspaceScene } from '../../src/xr/scene';
 import {
@@ -932,7 +933,7 @@ describe('native XR controller event routing', () => {
       const close = root?.children.find((child) => child.userData.labelText === 'Close');
       expect(close?.position.y).toBe(-0.66);
       expect(
-        root?.children.some((child) => child.userData.inputAction === 'resetTerminalAppearance'),
+        root?.children.some((child) => getAction(child)?.type === 'resetTerminalAppearance'),
       ).toBe(false);
       workspace.dispose();
       container.remove();
@@ -960,7 +961,7 @@ describe('native XR controller event routing', () => {
         );
       });
       const entries = [...boxes.entries()];
-      const reset = entries.find(([o]) => o.userData.inputAction === 'resetTerminalAppearance');
+      const reset = entries.find(([o]) => getAction(o)?.type === 'resetTerminalAppearance');
       if (!reset) throw new Error('Reset button missing');
       for (const label of ['Back', 'Close', 'Glass opacity: 100%'])
         expect(

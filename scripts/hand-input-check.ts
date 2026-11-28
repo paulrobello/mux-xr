@@ -14,6 +14,7 @@ import {
   type ServerMessage,
   ServerMessageSchema,
 } from '../src/terminal/vendor/terminal_pb';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { assert, waitFor } from './lib/harness';
 import { prepareQuestFixture } from './prepare-quest-fixture';
@@ -113,7 +114,11 @@ async function handAction(page: Page, data: Record<string, unknown>, hold = 0): 
         if (
           visible &&
           !hit &&
-          Object.entries(data).every(([key, value]) => object.userData[key] === value)
+          Object.entries(data).every(([key, value]) =>
+            key === 'inputAction'
+              ? getAction(object)?.type === value
+              : object.userData[key] === value,
+          )
         )
           hit = object;
       });

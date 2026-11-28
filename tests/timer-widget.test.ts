@@ -26,6 +26,7 @@ vi.mock('@par/xr-workspace', async (importOriginal) => {
 });
 
 import { createTimerWidget, readout, TIMER_HEIGHT } from '@par/xr-workspace';
+import { getAction } from '../src/xr/panel-actions';
 
 const NOW = 1_800_000_000_000;
 const DEFAULT_MS = 5 * 60_000;
@@ -45,7 +46,7 @@ function setup() {
   const widget = createTimerWidget(null);
   const press = (name: string): void => {
     const button = named(widget.root, name);
-    expect(button.userData.inputAction).toBe('widgetControl');
+    expect(getAction(button)?.type).toBe('widgetControl');
     widget.activate?.(button);
   };
   const advance = (ms: number): void => {
@@ -61,9 +62,9 @@ describe('timer widget', () => {
   it('exposes grab, close and control metadata', () => {
     const { widget } = setup();
     expect(widget.root.userData.widgetKind).toBe('timer');
-    expect(widget.root.userData.inputAction).toBe('grabWidget');
-    expect(named(widget.root, 'timer-close').userData.inputAction).toBe('closeWidget');
-    expect(named(widget.root, 'timer-body').userData.inputAction).toBe('grabWidget');
+    expect(getAction(widget.root)?.type).toBe('grabWidget');
+    expect(getAction(named(widget.root, 'timer-close'))?.type).toBe('closeWidget');
+    expect(getAction(named(widget.root, 'timer-body'))?.type).toBe('grabWidget');
     expect(text(widget.root, 'timer-display')).toBe('5:00');
     widget.dispose();
   });
@@ -149,10 +150,10 @@ describe('timer widget', () => {
     expect(preset.visible).toBe(true);
     press('timer-mode');
     expect(preset.visible).toBe(false);
-    expect(preset.userData.inputAction).toBe('grabWidget');
+    expect(getAction(preset)?.type).toBe('grabWidget');
     press('timer-mode');
     expect(preset.visible).toBe(true);
-    expect(preset.userData.inputAction).toBe('widgetControl');
+    expect(getAction(preset)?.type).toBe('widgetControl');
     widget.dispose();
   });
 

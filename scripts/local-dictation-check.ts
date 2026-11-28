@@ -6,6 +6,7 @@ import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import type * as THREE from 'three';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { prepareQuestFixture } from './prepare-quest-fixture';
 
@@ -120,7 +121,7 @@ const clickNative = async (action: string, dataKey: string): Promise<void> =>
       w.__speechScene.scene.traverse((object: THREE.Object3D) => {
         if (
           !target &&
-          object.userData.inputAction === action &&
+          getAction(object)?.type === action &&
           object.userData.dictationAction === dataKey
         )
           target = object;

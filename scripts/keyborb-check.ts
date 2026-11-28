@@ -13,6 +13,7 @@ import {
   type ServerMessage,
   ServerMessageSchema,
 } from '../src/terminal/vendor/terminal_pb';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { requirePrivateTest, waitFor } from './lib/harness';
 import { prepareQuestFixture } from './prepare-quest-fixture';
@@ -93,7 +94,14 @@ async function targetSelect(page: Page, data: Record<string, unknown>): Promise<
     const w = window as unknown as FixtureWindow;
     let target: import('three').Object3D | undefined;
     w.__questScene.traverse((object) => {
-      if (!target && Object.entries(data).every(([key, value]) => object.userData[key] === value))
+      if (
+        !target &&
+        Object.entries(data).every(([key, value]) =>
+          key === 'inputAction'
+            ? getAction(object)?.type === value
+            : object.userData[key] === value,
+        )
+      )
         target = object;
     });
     if (!target) throw new Error(`XR target missing: ${JSON.stringify(data)}`);
@@ -119,7 +127,14 @@ async function targetSelectHold(
     const w = window as unknown as FixtureWindow;
     let target: import('three').Object3D | undefined;
     w.__questScene.traverse((object) => {
-      if (!target && Object.entries(data).every(([key, value]) => object.userData[key] === value))
+      if (
+        !target &&
+        Object.entries(data).every(([key, value]) =>
+          key === 'inputAction'
+            ? getAction(object)?.type === value
+            : object.userData[key] === value,
+        )
+      )
         target = object;
     });
     if (!target) throw new Error(`XR target missing: ${JSON.stringify(data)}`);
@@ -180,7 +195,7 @@ async function keyReport(page: Page): Promise<{ total: number; spherical: number
     const w = window as unknown as FixtureWindow;
     const keys: import('three').Object3D[] = [];
     w.__questScene.traverse((object) => {
-      if (object.userData.inputAction === 'key') keys.push(object);
+      if (getAction(object)?.type === 'key') keys.push(object);
     });
     return {
       total: keys.length,
@@ -296,7 +311,7 @@ async function main(): Promise<void> {
       const w = window as unknown as FixtureWindow;
       let key: import('three').Object3D | undefined;
       w.__questScene.traverse((object) => {
-        if (object.userData.inputAction === 'key' && object.userData.key === 'a') key = object;
+        if (getAction(object)?.type === 'key' && object.userData.key === 'a') key = object;
       });
       if (!key) throw new Error('Pinch fixture key missing');
       const point = key.getWorldPosition(new w.__questThree.Vector3());
@@ -331,7 +346,7 @@ async function main(): Promise<void> {
       const w = window as unknown as FixtureWindow;
       let key: import('three').Object3D | undefined;
       w.__questScene.traverse((object) => {
-        if (object.userData.inputAction === 'key' && object.userData.key === 'a') key = object;
+        if (getAction(object)?.type === 'key' && object.userData.key === 'a') key = object;
       });
       return Number(key?.userData.keyborbLift ?? 0);
     });
@@ -348,7 +363,7 @@ async function main(): Promise<void> {
       const w = window as unknown as FixtureWindow;
       let pressed = 0;
       w.__questScene.traverse((object) => {
-        if (object.userData.inputAction === 'key' && object.userData.key === 'a')
+        if (getAction(object)?.type === 'key' && object.userData.key === 'a')
           pressed = Number(
             (
               object as import('three').Mesh<
@@ -371,7 +386,7 @@ async function main(): Promise<void> {
       const w = window as unknown as FixtureWindow;
       let key: import('three').Object3D | undefined;
       w.__questScene.traverse((object) => {
-        if (object.userData.inputAction === 'key' && object.userData.key === 'a') key = object;
+        if (getAction(object)?.type === 'key' && object.userData.key === 'a') key = object;
       });
       return Number(key?.userData.keyborbLift ?? 0);
     });

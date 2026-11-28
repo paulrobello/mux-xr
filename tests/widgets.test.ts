@@ -30,6 +30,7 @@ vi.mock('troika-three-text', async (importOriginal) => {
 });
 
 import { UI_ENV_MAP_INTENSITY } from '@par/xr-workspace';
+import { getAction } from '../src/xr/panel-actions';
 import { createClockWidget } from '../src/xr/widgets';
 
 describe('clock widgets', () => {
@@ -39,7 +40,7 @@ describe('clock widgets', () => {
     expect(widget.root.userData.scaleLimits).toEqual([0.25, 2]);
     expect(widget.root.userData.widgetId).toMatch(/^clock-widget-/);
     const close = widget.root.getObjectByName('clock-close');
-    expect(close?.userData.inputAction).toBe('closeWidget');
+    expect(getAction(close)?.type).toBe('closeWidget');
     expect(close?.userData.helpText).toBe('Close this clock widget');
     expect(
       widget.root.children.every(

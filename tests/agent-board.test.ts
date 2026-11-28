@@ -30,6 +30,7 @@ import {
   createAgentBoardWidget,
 } from '../src/xr/agent-board';
 import { AGENT_TONE_COLORS } from '../src/xr/hierarchy-navigator';
+import { getAction } from '../src/xr/panel-actions';
 
 const NOW = 1_800_000_000_000;
 
@@ -137,7 +138,7 @@ describe('agent board widget', () => {
     expect(colour(shown[2] as THREE.Object3D)).toBe(AGENT_TONE_COLORS.attention);
     for (const row of shown)
       for (const child of row.children) {
-        expect(child.userData.inputAction).toBe('selectAgentPane');
+        expect(getAction(child)?.type).toBe('selectAgentPane');
         expect(child.userData.widgetKind).toBe('agent-board');
       }
     expect(part(shown[1] as THREE.Object3D, 'plate').userData.agentPaneId).toBe('%2');
@@ -168,7 +169,7 @@ describe('agent board widget', () => {
     const freed = widget.root.children.find(
       (child) => child.name.startsWith('agent-board-row-') && !child.visible,
     );
-    expect(freed?.children[0]?.userData.inputAction).toBe('grabWidget');
+    expect(getAction(freed?.children[0])?.type).toBe('grabWidget');
     widget.setAgentRoster?.([]);
     expect(named(widget, 'agent-board-empty').visible).toBe(true);
     widget.dispose();
@@ -275,7 +276,7 @@ describe('agent board widget', () => {
     expect(ids()).toEqual(['%1', '%2', '%3', '%4', '%5', '%6']);
     expect(named(widget, 'agent-board-page-label').userData.labelText).toBe('1/2');
     for (const name of ['prev', 'next']) {
-      expect(pagerNode(widget, name).userData.inputAction).toBe('widgetControl');
+      expect(getAction(pagerNode(widget, name))?.type).toBe('widgetControl');
       expect(pagerNode(widget, name).userData.agentBoardAction).toBe(name);
     }
     expect(pagerNode(widget, 'prev').userData.helpText).toBe('Previous agents page');

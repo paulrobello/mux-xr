@@ -14,6 +14,7 @@ import {
   OutputSchema,
   ServerMessageSchema,
 } from '../src/terminal/vendor/terminal_pb';
+import { getAction } from '../src/xr/panel-actions';
 import { assert, waitFor } from './lib/harness';
 import { prepareQuestFixture } from './prepare-quest-fixture';
 
@@ -227,7 +228,7 @@ async function verifyNativeWarpAndFiltering(page: Page): Promise<void> {
     });
     let anisotropyButtons = 0;
     w.__questScene.getObjectByName('xr-filtering-controls')?.traverse((o) => {
-      if (o.userData.inputAction === 'filterAnisotropy') anisotropyButtons++;
+      if (getAction(o)?.type === 'filterAnisotropy') anisotropyButtons++;
     });
     if (anisotropyButtons !== 0) throw new Error('irrelevant anisotropy controls remain visible');
     design.setTerminalFiltering({
@@ -286,7 +287,7 @@ async function verifyNativeWarpAndFiltering(page: Page): Promise<void> {
     design.setNotice('Preview message');
     let dismiss: import('three').Object3D | undefined;
     w.__questScene.traverse((o) => {
-      if (o.userData.inputAction === 'dismissNotice' && o.userData.labelText === '×') dismiss = o;
+      if (getAction(o)?.type === 'dismissNotice' && o.userData.labelText === '×') dismiss = o;
     });
     if (!dismiss) throw new Error('notice dismiss control missing');
     const controller = (window as unknown as { __questControllers: import('three').Group[] })

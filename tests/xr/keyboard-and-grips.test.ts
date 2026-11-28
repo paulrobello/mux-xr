@@ -13,6 +13,7 @@ vi.mock('three', async (importOriginal) =>
 
 import * as THREE from 'three';
 import type { TerminalSurface } from '../../src/contracts';
+import { getAction } from '../../src/xr/panel-actions';
 import type { createWorkspaceScene } from '../../src/xr/scene';
 import {
   aimController,
@@ -38,7 +39,7 @@ describe('native XR controller event routing', () => {
     expect(keyboard.position.length()).toBeGreaterThan(0.5);
     const transformActions = new Set(['inputScale', 'inputReset', 'resetLayout', 'selectedScale']);
     keyboard.traverse((object) =>
-      expect(transformActions.has(String(object.userData.inputAction))).toBe(false),
+      expect(transformActions.has(String(getAction(object)?.type))).toBe(false),
     );
     workspace.dispose();
     container.remove();
@@ -465,7 +466,7 @@ describe('native XR controller event routing', () => {
     const transformActions = new Set(['inputScale', 'inputReset', 'selectedScale', 'resetLayout']);
     workspace.scene.traverse((object) => {
       if (object.name.startsWith('xr-'))
-        expect(transformActions.has(String(object.userData.inputAction))).toBe(false);
+        expect(transformActions.has(String(getAction(object)?.type))).toBe(false);
     });
     const leftPad = connectController(0, [0, 0, 0, 0]);
     const rightPad = connectController(1, [0, 0, 0, 0]);
@@ -523,7 +524,7 @@ describe('native XR controller event routing', () => {
     const key = (() => {
       let found: THREE.Object3D | undefined;
       workspace.scene.traverse((object) => {
-        if (!found && object.userData.inputAction === 'key' && object.userData.key === 'a')
+        if (!found && getAction(object)?.type === 'key' && object.userData.key === 'a')
           found = object;
       });
       return found;
@@ -558,7 +559,7 @@ describe('native XR controller event routing', () => {
     workspace.showInput('keyboard');
     hit(workspace, { inputAction: 'key', key: 'a' }, 'hover');
     const hud = workspace.scene.getObjectByName('xr-workspace-hud');
-    const body = hud?.children.find((object) => object.userData.inputAction === 'grabInput');
+    const body = hud?.children.find((object) => getAction(object)?.type === 'grabInput');
     if (!body) throw new Error('HUD body missing');
     aimController(fakeXR.controllers[1] as THREE.Group, body);
     fakeXR.frame?.(16);

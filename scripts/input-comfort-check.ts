@@ -14,6 +14,7 @@ import {
   type ServerMessage,
   ServerMessageSchema,
 } from '../src/terminal/vendor/terminal_pb';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { assert, waitFor } from './lib/harness';
 import { prepareQuestFixture } from './prepare-quest-fixture';
@@ -114,7 +115,7 @@ async function target(
       w.__questScene.traverse((o) => {
         if (
           !hit &&
-          o.userData.inputAction === action &&
+          getAction(o)?.type === action &&
           Object.entries(extra).every(([k, v]) => o.userData[k] === v)
         )
           hit = o;
@@ -274,7 +275,7 @@ async function main(): Promise<void> {
       const keys: Record<string, { x: number; y: number }> = {};
       w.__questScene.traverse((o) => {
         if (
-          o.userData.inputAction === 'key' &&
+          getAction(o)?.type === 'key' &&
           ['Enter', 'a', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(o.userData.key)
         ) {
           const p = o.getWorldPosition(new w.__questThree.Vector3());

@@ -110,6 +110,14 @@ export function createHandContact(): HandContact {
     for (const mesh of keys) mesh.updateWorldMatrix(false, false);
     for (const mesh of bodies) if (!keys.includes(mesh)) mesh.updateWorldMatrix(false, false);
   };
+  // Panel buttons carry the app's typed action object; widget keys carry only the
+  // inputAction string, so read the type the same way the app's actionOf does.
+  const actionTypeOf = (mesh: THREE.Mesh): string | undefined => {
+    const typed = (mesh.userData as { action?: { type?: unknown } }).action;
+    if (typed && typeof typed.type === 'string') return typed.type;
+    const mirrored = mesh.userData.inputAction;
+    return typeof mirrored === 'string' ? mirrored : undefined;
+  };
   const collect = (keyboard: THREE.Group | null): void => {
     cachedKeyboard = keyboard;
     keys.length = 0;
@@ -119,7 +127,7 @@ export function createHandContact(): HandContact {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh) continue;
       if (mesh.name === 'input-backdrop') bodies.push(mesh);
-      const action = mesh.userData.inputAction;
+      const action = actionTypeOf(mesh);
       // Keyborb orbs type by pinch only, so a fingertip can poke just the panel buttons.
       if (!action || action === 'noop' || action === 'grabInput' || mesh.userData.keyborb) continue;
       ids.set(mesh, `${keyboard.name}:${mesh.position.x.toFixed(4)}:${mesh.position.y.toFixed(4)}`);

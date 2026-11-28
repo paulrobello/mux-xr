@@ -20,6 +20,7 @@ import {
   createRecentPictureLibrary,
 } from '../../src/pictures/picture-store';
 import { createPictureController, type PictureLoaders } from '../../src/workspace/pictures';
+import { getAction } from '../../src/xr/panel-actions';
 import { measurePanelBounds } from '../../src/xr/panel-bounds';
 import type { createWorkspaceScene } from '../../src/xr/scene';
 import { WIDGET_REGISTRY } from '../../src/xr/widget-registry';
@@ -534,7 +535,7 @@ describe('native XR controller event routing', () => {
         const panelRoot = panel(workspace, 'picture-url');
         for (const action of ['pictureUrlClear', 'pictureRecent', 'close'])
           expect(
-            panelRoot?.children.find((child) => child.userData.inputAction === action)?.position.y,
+            panelRoot?.children.find((child) => getAction(child)?.type === action)?.position.y,
           ).toBeCloseTo(1.04);
         workspace.dispose();
         container.remove();
@@ -1026,7 +1027,8 @@ describe('native XR controller event routing', () => {
       if (!(left instanceof THREE.Mesh)) throw new Error('left strip missing');
       expect([right.visible, left.visible]).toEqual([true, false]);
       expect(left.position.x).toBeCloseTo(-right.position.x, 6);
-      expect(left.userData).toMatchObject({ inputAction: 'scrollStrip', excludeFromBounds: true });
+      expect(getAction(left)).toMatchObject({ type: 'scrollStrip' });
+      expect(left.userData.excludeFromBounds).toBe(true);
       const choose = (side: 'right' | 'left' | 'both'): void =>
         workspace.setWindowPreferences({
           ...workspace.state.windowPreferences,

@@ -7,6 +7,7 @@ import {
 } from '@par/xr-workspace';
 import * as THREE from 'three';
 import type { TerminalStatus } from '../contracts';
+import { getAction } from './panel-actions';
 import type { StreamLinkInput, StreamLinksConsumer } from './widget-types';
 import { disposeOwned, type Widget } from './widgets';
 
@@ -365,7 +366,7 @@ export function createStreamHealthWidget(
   root.traverse((object) => {
     object.userData.widgetId = widgetId;
     object.userData.widgetKind = 'stream-health';
-    if (!object.userData.inputAction) object.userData.inputAction = 'grabWidget';
+    if (!getAction(object)?.type) object.userData.inputAction = 'grabWidget';
   });
   root.userData.scaleLimits = [0.25, 2];
   // All work happens in setStreamLinks at the scene's sample cadence.

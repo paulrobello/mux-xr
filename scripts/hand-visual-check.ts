@@ -13,6 +13,7 @@ import {
   type ServerMessage,
   ServerMessageSchema,
 } from '../src/terminal/vendor/terminal_pb';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { requirePrivateTest } from './lib/harness';
 import { prepareQuestFixture } from './prepare-quest-fixture';
@@ -717,7 +718,7 @@ async function main(): Promise<void> {
       const w = window as unknown as FixtureWindow;
       const face = w.__questScene
         .getObjectByName('xr-wrist-menu-watch')
-        ?.children.find((node) => node.userData.inputAction === 'wristMenu');
+        ?.children.find((node) => getAction(node)?.type === 'wristMenu');
       const expected = [Date.now(), Date.now() - 1000].map((stamp) => {
         const date = new Date(stamp);
         return `${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, '0')}\n${date.getHours() >= 12 ? 'PM' : 'AM'}`;
@@ -760,7 +761,7 @@ async function main(): Promise<void> {
       }
       const face = w.__questScene
         .getObjectByName('xr-wrist-menu-watch')
-        ?.children.find((node) => node.userData.inputAction === 'wristMenu');
+        ?.children.find((node) => getAction(node)?.type === 'wristMenu');
       if (!face) throw new Error('Wrist Menu face missing');
       const left = w.__questControllers[1];
       const q = face.getWorldQuaternion(new w.__questThree.Quaternion());

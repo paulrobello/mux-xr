@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, type Page } from 'playwright';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { assert, waitFor } from './lib/harness';
 import { prepareQuestFixture } from './prepare-quest-fixture';
@@ -45,8 +46,12 @@ async function target(
               if (!parent.visible) return false;
             return true;
           })() &&
-          object.userData.inputAction === action &&
-          Object.entries(extra).every(([key, value]) => object.userData[key] === value)
+          getAction(object)?.type === action &&
+          Object.entries(extra).every(([key, value]) =>
+            key === 'inputAction'
+              ? getAction(object)?.type === value
+              : object.userData[key] === value,
+          )
         )
           hit = object;
       });
@@ -357,8 +362,7 @@ try {
     // Only a keyboard the wearer placed persists, so move it with a real grip on its backing.
     let backing: import('three').Object3D | undefined;
     keyboard.traverse((object) => {
-      if (!backing && object.visible && object.userData.inputAction === 'grabInput')
-        backing = object;
+      if (!backing && object.visible && getAction(object)?.type === 'grabInput') backing = object;
     });
     if (!backing) throw new Error('Keyboard grip backing missing');
     const controller = w.__questControllers[0];

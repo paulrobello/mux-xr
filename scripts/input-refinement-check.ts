@@ -6,6 +6,7 @@ import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import type * as THREE from 'three';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { waitFor } from './lib/harness';
 import { prepareQuestFixture } from './prepare-quest-fixture';
@@ -117,7 +118,7 @@ async function clickNative(
       const w = window as unknown as FixtureWindow;
       let target: THREE.Object3D | undefined;
       w.__designScene.scene.traverse((object: THREE.Object3D) => {
-        if (target || object.userData.inputAction !== action) return;
+        if (target || getAction(object)?.type !== action) return;
         if (matchSource && !new Function('data', `return (${matchSource})(data)`)(object.userData))
           return;
         target = object;
@@ -177,7 +178,7 @@ try {
     );
     const actions: string[] = [];
     root?.traverse((object: THREE.Object3D) => {
-      if (object.userData.inputAction) actions.push(String(object.userData.inputAction));
+      if (getAction(object)?.type) actions.push(String(getAction(object)?.type));
     });
     return { path: root?.userData.hierarchyPath, actions };
   });

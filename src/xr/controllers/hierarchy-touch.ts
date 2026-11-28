@@ -5,6 +5,7 @@ import { captureUIPose, type SavedUIPose } from '../../stores/ui-poses';
 import type { AccentState } from '../accent-state';
 import type { HierarchyNavigator } from '../hierarchy-navigator';
 import { HIERARCHY_NEAR_ENTER, HIERARCHY_NEAR_EXIT, type HierarchyTouch } from '../hierarchy-touch';
+import { getAction } from '../panel-actions';
 import type { InputTarget, TerminalPanel } from '../scene';
 import type { InputMode } from '../scene-context';
 import type { UICue } from '../ui-feedback';
@@ -98,7 +99,7 @@ export const createHierarchyTouchController = (
     root.updateMatrixWorld(true);
     const collect = (object: THREE.Object3D): void => {
       if (object.userData.disposeLabel) return;
-      const action = object.userData.inputAction;
+      const action = getAction(object)?.type;
       if (
         (object as THREE.Mesh).isMesh &&
         (action === 'pane' ||
@@ -146,7 +147,7 @@ export const createHierarchyTouchController = (
         terminalId: deps.inputTargetId(),
         object: sample.committed,
       });
-      deps.pressCue(controller, sample.committed.userData.inputAction, cues);
+      deps.pressCue(controller, getAction(sample.committed)?.type, cues);
       deps.setLastSelectSource(null);
       deps.hierarchyTouch.reset(controller);
       marked = null;
@@ -176,9 +177,7 @@ export const createHierarchyTouchController = (
     const hit = target?.object;
     if (hit) {
       const pane =
-        hit.userData.inputAction === 'pane' && root.getObjectById(hit.id) && !pulling(hit)
-          ? hit
-          : null;
+        getAction(hit)?.type === 'pane' && root.getObjectById(hit.id) && !pulling(hit) ? hit : null;
       return { pane, tree: false };
     }
     const visual = deps.contactVisual(controller);

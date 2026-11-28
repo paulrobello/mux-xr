@@ -125,17 +125,15 @@ describe('panel actions', () => {
     expect(getAction(mesh)).toEqual(action);
   });
 
-  it('spreads payload keys onto userData and keeps the string mirror', () => {
+  it('spreads payload keys onto userData', () => {
     const mesh = new THREE.Mesh();
     setAction(mesh, { type: 'keyborbMode', keyborbMode: 'auto' });
     expect(mesh.userData.keyborbMode).toBe('auto');
-    expect(mesh.userData.inputAction).toBe('keyborbMode');
-    expect(mesh.userData.inputAction).toBe(getAction(mesh)?.type);
+    expect(getAction(mesh)?.type).toBe('keyborbMode');
   });
 
   it('builds label-button data bags with style keys intact', () => {
     const bag = actionData({ type: 'command', commandId: 'c1' }, { labelBorder: '#fff' });
-    expect(bag.inputAction).toBe('command');
     expect(bag.labelBorder).toBe('#fff');
     expect((bag.action as PanelAction).type).toBe('command');
   });

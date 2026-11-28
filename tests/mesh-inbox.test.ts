@@ -34,6 +34,7 @@ import {
   parseMeshInbox,
   recipientPane,
 } from '../src/xr/mesh-inbox';
+import { getAction } from '../src/xr/panel-actions';
 import {
   clientRequest,
   requestFeed,
@@ -310,10 +311,10 @@ describe('mesh inbox widget', () => {
       agentPaneId: '%10',
       labelText: 'stop [31m now please',
     });
-    expect(part('mesh-inbox-row-2-subject')?.userData.inputAction).toBe('grabWidget');
+    expect(getAction(part('mesh-inbox-row-2-subject'))?.type).toBe('grabWidget');
     expect(part('mesh-inbox-row-2-subject')?.userData.agentPaneId).toBeUndefined();
     widget.setAgentRoster?.([]);
-    expect(part('mesh-inbox-row-1-subject')?.userData.inputAction).toBe('grabWidget');
+    expect(getAction(part('mesh-inbox-row-1-subject'))?.type).toBe('grabWidget');
     widget.update(NOW + MESH_INBOX_POLL_MS - 1);
     expect(calls).toHaveLength(1);
     widget.update(NOW + MESH_INBOX_POLL_MS);

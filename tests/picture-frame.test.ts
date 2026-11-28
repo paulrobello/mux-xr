@@ -51,6 +51,7 @@ import {
 import type { SavedUIPose } from '../src/stores/ui-poses';
 import { mountPicturePicker } from '../src/ui/pictures';
 import { createPictureController, type PictureLoaders } from '../src/workspace/pictures';
+import { getAction } from '../src/xr/panel-actions';
 import { createPictureFrameWidget, PICTURE_PLACEHOLDER_TEXT } from '../src/xr/picture-frame';
 import { createWidgetPoseStore } from '../src/xr/widget-poses';
 import { widgetKey, widgetKeyKind } from '../src/xr/widget-registry';
@@ -462,9 +463,7 @@ describe('picture frame widget', () => {
         widgetId: 'pic-1',
         pictureId: 'pic-1',
       });
-      expect(widget.root.getObjectByName('picture-close')?.userData.inputAction).toBe(
-        'closeWidget',
-      );
+      expect(getAction(widget.root.getObjectByName('picture-close'))?.type).toBe('closeWidget');
       const disposeTexture = vi.spyOn(texture, 'dispose');
       widget.dispose();
       expect(disposeTexture).toHaveBeenCalled();

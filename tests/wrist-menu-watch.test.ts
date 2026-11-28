@@ -11,6 +11,7 @@ import {
   UI_ENV_MAP_INTENSITY,
   WRIST_WATCH_EXTENT,
 } from '@par/xr-workspace';
+import { getAction } from '../src/xr/panel-actions';
 
 function makeWatch(): ReturnType<typeof createWristMenuWatch> {
   return createWristMenuWatch(createScalableLabel('Menu', 0.052, 0.035));
@@ -123,7 +124,7 @@ describe('wrist menu watch', () => {
 
   it('shows local 12-hour time and updates only when the minute changes', () => {
     const watch = makeWatch();
-    const button = watch.root.children.find((child) => child.userData.inputAction === 'wristMenu');
+    const button = watch.root.children.find((child) => getAction(child)?.type === 'wristMenu');
     expect(button).toBeDefined();
     const noon = new Date(2026, 0, 2, 12, 0, 5, 0).getTime();
     watch.updateTime(noon);

@@ -32,6 +32,7 @@ import {
   planEviction,
 } from '../src/pictures/picture-store';
 import { createPictureController } from '../src/workspace/pictures';
+import { getAction } from '../src/xr/panel-actions';
 import { createPictureFrameWidget } from '../src/xr/picture-frame';
 
 const canvas = (width: number, height: number) =>
@@ -268,7 +269,7 @@ describe('picture frame 3D', () => {
   const press = (widget: ReturnType<typeof frame>['widget'], name: string) => {
     const target = widget.root.getObjectByName(name);
     if (!target) throw new Error(`${name} missing`);
-    expect(target.userData.inputAction).toBe('widgetControl');
+    expect(getAction(target)?.type).toBe('widgetControl');
     widget.activate?.(target);
   };
 

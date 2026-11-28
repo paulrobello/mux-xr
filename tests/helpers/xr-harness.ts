@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { vi } from 'vitest';
 import type { PaneDescriptor, TerminalSurface } from '../../src/contracts';
+import { getAction } from '../../src/xr/panel-actions';
 import { createWorkspaceScene } from '../../src/xr/scene';
 import { createTestActions } from './actions';
 import { createFakeHost } from './widget-context';
@@ -94,7 +95,9 @@ export function visibleWithData(
     if (
       visible &&
       !found &&
-      Object.entries(data).every(([key, value]) => object.userData[key] === value)
+      Object.entries(data).every(([key, value]) =>
+        key === 'inputAction' ? getAction(object)?.type === value : object.userData[key] === value,
+      )
     )
       found = object;
   });
@@ -119,7 +122,12 @@ export function objectWithData(
 ): THREE.Object3D {
   let result: THREE.Object3D | undefined;
   workspace.scene.traverse((object) => {
-    if (!result && Object.entries(data).every(([key, value]) => object.userData[key] === value))
+    if (
+      !result &&
+      Object.entries(data).every(([key, value]) =>
+        key === 'inputAction' ? getAction(object)?.type === value : object.userData[key] === value,
+      )
+    )
       result = object;
   });
   if (!result) throw new Error(`Control not found: ${JSON.stringify(data)}`);

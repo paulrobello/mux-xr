@@ -149,7 +149,8 @@ export function prepareQuestFixture(testRoot: string): void {
   // Glue runs before createApp() in the copied main module, so it is prepended, and it fills the
   // lets the checks append references to (scene, surfaces, speechInput, selectPane,
   // createDemoSurface) from the app.ts seam hook.
-  const glue = `let scene;
+  const glue = `import { getAction } from ${JSON.stringify(join(repoRoot, 'src/xr/panel-actions.ts'))};
+let scene;
 let surfaces;
 let speechInput;
 let selectPane;
@@ -161,6 +162,7 @@ window.__muxXrFixtureHook = (seam) => {
   selectPane = seam.selectPane;
   createDemoSurface = seam.createDemoSurface;
 };
+Object.assign(window, { getAction });
 `;
   writeFileSync(
     mainCopyPath,

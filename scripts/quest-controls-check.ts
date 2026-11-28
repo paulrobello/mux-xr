@@ -11,6 +11,7 @@ import { fromBinary } from '@bufbuild/protobuf';
 import { chromium, type Page } from 'playwright';
 import { decodeServerMessage } from '../src/terminal/protocol';
 import { ClientMessageSchema } from '../src/terminal/vendor/terminal_pb';
+import { getAction } from '../src/xr/panel-actions';
 import { assert, waitForMatch } from './lib/harness';
 import { prepareQuestFixture } from './prepare-quest-fixture';
 
@@ -61,7 +62,7 @@ async function clickControl(
         .__questControllers[0];
       let target: import('three').Object3D | undefined;
       root.traverse((object) => {
-        if (target || object.userData.inputAction !== action) return;
+        if (target || getAction(object)?.type !== action) return;
         if (expected.terminalId !== undefined && object.userData.terminalId !== expected.terminalId)
           return;
         if (expected.mode !== undefined && object.userData.mode !== expected.mode) return;

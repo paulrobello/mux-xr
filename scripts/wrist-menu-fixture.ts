@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { getAction } from '../src/xr/panel-actions';
 
 type WatchWindow = Window & {
   __questScene: import('three').Scene;
@@ -35,7 +36,7 @@ export async function pressWristMenu(
     const wasOpen = w.__muxXR.getState().scene.radialOpen;
     const face = w.__questScene
       .getObjectByName('xr-wrist-menu-watch')
-      ?.children.find((node) => node.userData.inputAction === 'wristMenu');
+      ?.children.find((node) => getAction(node)?.type === 'wristMenu');
     if (!face) throw new Error('Wrist Menu face missing');
     const q = face.getWorldQuaternion(new w.__questThree.Quaternion());
     left.position

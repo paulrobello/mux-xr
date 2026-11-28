@@ -51,6 +51,7 @@ vi.mock('three', async (importOriginal) => {
 
 import * as THREE from 'three';
 import type { PaneDescriptor, QuickCommandEntry, TerminalSurface } from '../src/contracts';
+import { getAction } from '../src/xr/panel-actions';
 import { createWorkspaceScene } from '../src/xr/scene';
 import { createTestActions } from './helpers/actions';
 
@@ -122,7 +123,9 @@ function find(workspace: Workspace, data: Record<string, unknown>): THREE.Object
     if (
       visible &&
       !found &&
-      Object.entries(data).every(([key, value]) => object.userData[key] === value)
+      Object.entries(data).every(([key, value]) =>
+        key === 'inputAction' ? getAction(object)?.type === value : object.userData[key] === value,
+      )
     )
       found = object;
   });
@@ -424,7 +427,7 @@ describe('XR quick commands', () => {
     workspace.showInput('commands');
     const root = workspace.scene.getObjectByName('xr-commands-controls');
     const ids = (root?.children ?? [])
-      .filter((child) => child.userData.inputAction === 'command')
+      .filter((child) => getAction(child)?.type === 'command')
       .map((child) => child.userData.commandId);
     expect(ids).toEqual(['pinned', 'recent', 'saved-1', 'saved-2']);
     expect(find(workspace, { commandId: 'pinned' })?.userData.pinned).toBe(true);
@@ -454,11 +457,11 @@ describe('XR quick commands', () => {
     workspace.showInput('keyboard');
     const root = workspace.scene.getObjectByName('xr-keyboard-controls');
     if (!root) throw new Error('Keyboard missing');
-    const strip = root.children.filter((child) => child.userData.inputAction === 'stripCommand');
+    const strip = root.children.filter((child) => getAction(child)?.type === 'stripCommand');
     expect(strip.map((child) => child.userData.commandId)).toEqual(['risky']);
     const stripBox = new THREE.Box3().setFromObject(strip[0]);
     for (const child of root.children) {
-      if (child === strip[0] || child.name === 'input-backdrop' || !child.userData.inputAction)
+      if (child === strip[0] || child.name === 'input-backdrop' || !getAction(child)?.type)
         continue;
       expect(stripBox.intersectsBox(new THREE.Box3().setFromObject(child))).toBe(false);
     }

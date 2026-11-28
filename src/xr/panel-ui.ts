@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { BackgroundMode } from '../contracts';
 import { getControlHelpFor } from '../control-help';
 import { BACKGROUND_LABELS } from './background-picker';
-import { actionData, type PanelAction } from './panel-actions';
+import { actionData, getAction, type PanelAction } from './panel-actions';
 
 /**
  * Shared construction helpers for the XR panel modules under `panels/`. Both the scene factory and
@@ -108,7 +108,7 @@ export function raisePanelButton(mesh: THREE.Mesh): void {
   if (!Number.isFinite(width) || !Number.isFinite(height)) return;
   // Hand contact identifies keys the same way, so a press can find the button's rebuilt copy.
   const { x, y } = mesh.position;
-  mesh.userData.pressKey = `${mesh.userData.inputAction}:${mesh.userData.commandId ?? ''}:${x.toFixed(4)}:${y.toFixed(4)}`;
+  mesh.userData.pressKey = `${getAction(mesh)?.type}:${mesh.userData.commandId ?? ''}:${x.toFixed(4)}:${y.toFixed(4)}`;
   mesh.position.z += BUTTON_DEPTH;
   Object.assign(mesh.userData, {
     raisedButton: true,

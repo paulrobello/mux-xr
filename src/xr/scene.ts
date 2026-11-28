@@ -2205,7 +2205,7 @@ export function createWorkspaceScene(
     lastSelectSource = controller;
     const cues = cueCount;
     activateTarget(target);
-    pressCue(controller, key.userData.inputAction, cues);
+    pressCue(controller, getAction(key)?.type, cues);
     lastSelectSource = null;
     beginModifierPress(controller, target, before);
     if (pinch) pokeSources.add(controller);
@@ -2256,7 +2256,7 @@ export function createWorkspaceScene(
           keyboard &&
             gesture?.tracked &&
             !gesture.pinching &&
-            !priorityHandActions.has(String(ray?.object?.userData.inputAction)),
+            !priorityHandActions.has(String(getAction(ray?.object)?.type)),
         ),
         deltaSeconds,
         visual?.keyborbPoint,
@@ -2935,14 +2935,14 @@ export function createWorkspaceScene(
       };
       lastSelectSource = controller;
       const cues = cueCount;
-      if (press.object.userData.inputAction === 'pasteClipboard') {
+      if (getAction(press.object)?.type === 'pasteClipboard') {
         if (inputMode === 'picture-url')
           void clipboardCtl.pasteClipboard(PICTURE_URL_PASTE, controller);
         else if (press.target) void clipboardCtl.pasteClipboard(press.target);
-      } else if (press.object.userData.inputAction === 'copyToHost')
+      } else if (getAction(press.object)?.type === 'copyToHost')
         void clipboardCtl.copyQuestToHost();
       else activateTarget(target);
-      pressCue(controller, press.object.userData.inputAction, cues);
+      pressCue(controller, getAction(press.object)?.type, cues);
       pressPanelButton(press.object);
       lastSelectSource = null;
       beginModifierPress(controller, target, before);
@@ -3273,7 +3273,7 @@ export function createWorkspaceScene(
         if (
           object &&
           object.userData.labelText !== undefined &&
-          (object.userData.inputAction || object.userData.key)
+          (getAction(object)?.type || object.userData.key)
         ) {
           nextHovered.set(controller, object);
         }
@@ -3526,7 +3526,7 @@ export function createWorkspaceScene(
       object.userData.widgetKind = kind;
       object.userData.widgetKey = key;
       object.userData.widgetId = widgetId;
-      if (!object.userData.inputAction) object.userData.inputAction = 'grabWidget';
+      if (!getAction(object)?.type) object.userData.inputAction = 'grabWidget';
       // Widgets render after every panel (glass ones depth-write) so they never
       // show through a pane in front of them, while pane-through-pane keeps its
       // back-to-front depth cue.
@@ -3977,7 +3977,7 @@ export function createWorkspaceScene(
     if (PANELS[mode].finalize?.(inputRoot, buildContext())) return;
     if (isTypingMode(mode))
       for (const child of inputRoot.children) {
-        const action = child.userData.inputAction;
+        const action = getAction(child)?.type;
         if (
           (child as THREE.Mesh).isMesh &&
           action &&
@@ -4618,16 +4618,16 @@ export function createWorkspaceScene(
             (entry) =>
               entry.object.userData.hudOverlay === true &&
               hudRoot?.getObjectById(entry.object.id) &&
-              !PASSIVE_ACTIONS.has(String(entry.object.userData.inputAction)),
+              !PASSIVE_ACTIONS.has(String(getAction(entry.object)?.type)),
           )
         : undefined;
     // Toast cards draw over everything, so the card under the ray wins it.
-    const toastHit = hits.find((entry) => entry.object.userData.inputAction === 'dismissToast');
+    const toastHit = hits.find((entry) => getAction(entry.object)?.type === 'dismissToast');
     const intersection = toastHit ?? hudButton ?? hits[0];
     const hit = intersection?.object;
     lastRayDistance = intersection?.distance ?? CONTROLLER_RAY_LENGTH;
     if (!hit) return null;
-    if (hit.userData.inputAction)
+    if (getAction(hit)?.type)
       return {
         terminalId:
           (hit.userData.terminalId as string | undefined) ?? mutableState.focusedTerminalId ?? '',
@@ -4662,7 +4662,7 @@ export function createWorkspaceScene(
   };
   const activateTarget = (target: InputTarget | null): void => {
     if (warpEdit) {
-      const action = target?.object?.userData.inputAction;
+      const action = getAction(target?.object)?.type;
       if (action !== 'exit') return;
       finishWarp(false);
     }
@@ -4700,7 +4700,7 @@ export function createWorkspaceScene(
   };
   const handleControllerSelect = (controller: THREE.Group): void => {
     const target = targetFromController(controller);
-    const action = target?.object?.userData.inputAction as string | undefined;
+    const action = getAction(target?.object)?.type as string | undefined;
     lastSelectSource = controller;
     if (radialMenu.root.visible) {
       if (!radialMenu.interactive) return;
@@ -4783,7 +4783,7 @@ export function createWorkspaceScene(
           const blocked = suppressKeyboardRays();
           const target = blocked ? null : targetFromController(root);
           if (
-            !priorityHandActions.has(String(target?.object?.userData.inputAction)) &&
+            !priorityHandActions.has(String(getAction(target?.object)?.type)) &&
             (target?.object?.userData.keyborb || keyborbInput.near(root) || blocked)
           ) {
             const mode = inputMode;
@@ -4812,7 +4812,7 @@ export function createWorkspaceScene(
           disconnectedControllers.has(root)
         )
           return;
-        const pressedAction = targetFromController(root)?.object?.userData.inputAction;
+        const pressedAction = getAction(targetFromController(root)?.object)?.type;
         if (pressedAction === 'pasteClipboard')
           pendingPaste.set(
             root,
@@ -4854,7 +4854,7 @@ export function createWorkspaceScene(
             if (
               !gripActive() &&
               !disconnectedControllers.has(root) &&
-              targetFromController(root)?.object?.userData.inputAction === 'copyToHost'
+              getAction(targetFromController(root)?.object)?.type === 'copyToHost'
             )
               void clipboardCtl.copyQuestToHost(root);
             return;
@@ -4863,7 +4863,7 @@ export function createWorkspaceScene(
             !gripActive() &&
             !disconnectedControllers.has(root) &&
             id &&
-            targetFromController(root)?.object?.userData.inputAction === 'pasteClipboard'
+            getAction(targetFromController(root)?.object)?.type === 'pasteClipboard'
           )
             void clipboardCtl.pasteClipboard(id, root);
           return;
@@ -5844,7 +5844,7 @@ export function createWorkspaceScene(
         | undefined;
       if (trigger) updateLabel(trigger, BACKGROUND_LABELS[mode]);
       select?.traverse((child) => {
-        if (child.userData.inputAction === 'background')
+        if (getAction(child)?.type === 'background')
           setModifierVisual(child, child.userData.background === mode, accent.hex);
       });
     }
@@ -5872,9 +5872,7 @@ export function createWorkspaceScene(
     if (mutableState.gazeInputEnabled === enabled) return;
     mutableState.gazeInputEnabled = enabled;
     gazeInputState = { candidateId: null, emphasizedId: null, since: 0 };
-    const inputToggle = inputRoot?.children.find(
-      (child) => child.userData.inputAction === 'gazeInput',
-    );
+    const inputToggle = inputRoot?.children.find((child) => getAction(child)?.type === 'gazeInput');
     if (inputToggle)
       updateLabel(inputToggle as THREE.Mesh, `Gaze input: ${enabled ? 'on' : 'off'}`);
     notify();
@@ -6504,7 +6502,7 @@ export function createWorkspaceScene(
     for (const panel of panels.values()) {
       const keep = panel.id === paneFocus.activeId;
       const action = keep ? 'keepHere' : 'bringHere';
-      if (panel.bringButton.userData.inputAction === action) continue;
+      if (getAction(panel.bringButton)?.type === action) continue;
       setAction(panel.bringButton, { type: action, terminalId: panel.id });
       panel.bringButton.userData.helpText = getControlHelpFor(panel.bringButton.userData);
       updateLabel(panel.bringButton, keep ? 'Keep here' : 'Bring here');
@@ -6845,15 +6843,14 @@ export function createWorkspaceScene(
     for (const root of roots)
       root.traverse((object) => {
         const help = object.userData.helpText as string | undefined;
-        if (!help || !isControlVisible(object) || object.userData.inputAction === 'scrollStrip')
-          return;
+        if (!help || !isControlVisible(object) || getAction(object)?.type === 'scrollStrip') return;
         const point = object.getWorldPosition(new THREE.Vector3()).project(camera);
         if (point.z < -1 || point.z > 1 || Math.abs(point.x) > 1 || Math.abs(point.y) > 1) return;
         result.push({
           label: object.userData.labelText as string,
           help,
           terminalId: object.userData.terminalId as string | undefined,
-          inputAction: object.userData.inputAction as string | undefined,
+          inputAction: getAction(object)?.type as string | undefined,
           key: object.userData.key as string | undefined,
           clientX: bounds.left + ((point.x + 1) * bounds.width) / 2,
           clientY: bounds.top + ((1 - point.y) * bounds.height) / 2,

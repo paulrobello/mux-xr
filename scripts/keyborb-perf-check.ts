@@ -14,6 +14,7 @@ import {
   type ServerMessage,
   ServerMessageSchema,
 } from '../src/terminal/vendor/terminal_pb';
+import { getAction } from '../src/xr/panel-actions';
 import type { FixtureWindow } from './lib/fixture-window';
 import { requirePrivateTest, waitFor } from './lib/harness';
 import { prepareQuestFixture } from './prepare-quest-fixture';
@@ -107,7 +108,14 @@ async function targetSelect(page: Page, data: Record<string, unknown>): Promise<
     const w = window as unknown as FixtureWindow;
     let target: import('three').Object3D | undefined;
     w.__questScene.traverse((object) => {
-      if (!target && Object.entries(data).every(([key, value]) => object.userData[key] === value))
+      if (
+        !target &&
+        Object.entries(data).every(([key, value]) =>
+          key === 'inputAction'
+            ? getAction(object)?.type === value
+            : object.userData[key] === value,
+        )
+      )
         target = object;
     });
     if (!target) throw new Error(`XR target missing: ${JSON.stringify(data)}`);
@@ -266,7 +274,7 @@ async function measure(
       const w = window as unknown as FixtureWindow;
       let key: import('three').Object3D | undefined;
       w.__questScene.traverse((object) => {
-        if (object.userData.inputAction === 'key' && object.userData.key === 'g') key = object;
+        if (getAction(object)?.type === 'key' && object.userData.key === 'g') key = object;
       });
       if (!key) throw new Error('Hover key missing');
       const point = key.getWorldPosition(new w.__questThree.Vector3());
@@ -362,7 +370,7 @@ async function measure(
     let keys = 0;
     let orbs = 0;
     w.__questScene.traverse((object) => {
-      if (object.userData.inputAction !== 'key' || !object.visible) return;
+      if (getAction(object)?.type !== 'key' || !object.visible) return;
       keys++;
       if (object.userData.keyborb) orbs++;
     });

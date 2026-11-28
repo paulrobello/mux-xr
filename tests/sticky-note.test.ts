@@ -30,6 +30,7 @@ import {
   newStickyNoteId,
   normalizeStickyNoteText,
 } from '../src/stores/sticky-note-store';
+import { getAction } from '../src/xr/panel-actions';
 import { stickyNoteSpawnOffset } from '../src/xr/sticky-note';
 import { widgetKey, widgetKeyKind } from '../src/xr/widget-registry';
 
@@ -121,8 +122,8 @@ describe('sticky note widget', () => {
       const widget = createStickyNoteWidget(null, { id: 'note-a', text: 'Hello' });
       const close = widget.root.getObjectByName('sticky-note-close') as THREE.Object3D;
       const confirm = widget.root.getObjectByName('sticky-note-confirm') as THREE.Object3D;
-      expect(close.userData.inputAction).toBe('widgetControl');
-      expect(confirm.userData.inputAction).toBe('closeWidget');
+      expect(getAction(close)?.type).toBe('widgetControl');
+      expect(getAction(confirm)?.type).toBe('closeWidget');
       expect(confirm.visible).toBe(false);
       widget.activate?.(close);
       expect(confirm.visible).toBe(true);

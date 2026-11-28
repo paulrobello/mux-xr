@@ -35,6 +35,7 @@ import type { PaneDescriptor } from '../src/contracts';
 import { AgentEntrySchema } from '../src/terminal/vendor/terminal_pb';
 import { agentRosterRows, normalizeAgentEntry } from '../src/workspace/agent-roster';
 import { createHierarchyNavigator } from '../src/xr/hierarchy-navigator';
+import { getAction } from '../src/xr/panel-actions';
 
 const pane = (
   id: string,
@@ -55,7 +56,7 @@ const pane = (
 const nodeMeshes = (navigator: ReturnType<typeof createHierarchyNavigator>): THREE.Object3D[] => {
   const result: THREE.Object3D[] = [];
   navigator.root.traverse((object) => {
-    if (object.userData.inputAction) result.push(object);
+    if (getAction(object)?.type) result.push(object);
   });
   return result;
 };
@@ -79,7 +80,7 @@ describe('volumetric hierarchy navigator', () => {
         page: 0,
       });
       const meshes = nodeMeshes(navigator);
-      expect(meshes.some((object) => object.userData.inputAction === 'hierarchyNode')).toBe(true);
+      expect(meshes.some((object) => getAction(object)?.type === 'hierarchyNode')).toBe(true);
       navigator.root.updateMatrixWorld(true);
       const positions = hierarchyObjects(navigator).map((object) =>
         object.getWorldPosition(new THREE.Vector3()),
@@ -101,11 +102,11 @@ describe('volumetric hierarchy navigator', () => {
     const panes = Array.from({ length: 14 }, (_, index) => pane(`p${index}`, `workspace-${index}`));
     const first = createHierarchyNavigator(panes, 'helix', { path: [], page: 0 });
     const next = nodeMeshes(first).find((object) => object.userData.originalTitle === 'Next');
-    expect(next?.userData.inputAction).toBe('hierarchyNode');
+    expect(getAction(next)?.type).toBe('hierarchyNode');
     expect(next?.userData.hierarchyPage).toBe(1);
     const second = createHierarchyNavigator(panes, 'helix', { path: [], page: 1 });
     const leafTitles = nodeMeshes(second)
-      .filter((object) => object.userData.inputAction === 'hierarchyNode')
+      .filter((object) => getAction(object)?.type === 'hierarchyNode')
       .map((object) => object.userData.originalTitle);
     expect(leafTitles).toContain('Workspace workspace-2');
     expect(new Set(leafTitles).size).toBeGreaterThan(1);
@@ -130,7 +131,7 @@ describe('volumetric hierarchy navigator', () => {
       { path: fullPath, page: 99 },
       new Set(['a']),
     );
-    const leaf = nodeMeshes(active).find((object) => object.userData.inputAction === 'pane');
+    const leaf = nodeMeshes(active).find((object) => getAction(object)?.type === 'pane');
     expect(leaf?.userData.paneId).toBe('a');
     expect(leaf?.userData.originalTitle).toBe('Pane a');
     expect(active.root.userData.hierarchyPath).toEqual(fullPath);
@@ -146,7 +147,7 @@ describe('volumetric hierarchy navigator', () => {
     removed.dispose();
 
     const empty = createHierarchyNavigator([], 'helix', { path: ['workspace:ws'], page: 4 });
-    expect(nodeMeshes(empty).some((object) => object.userData.inputAction)).toBe(false);
+    expect(nodeMeshes(empty).some((object) => getAction(object)?.type)).toBe(false);
     expect(empty.root.userData.hierarchyPath).toEqual([]);
     expect(empty.root.userData.hierarchyPage).toBe(0);
     empty.dispose();
@@ -425,7 +426,7 @@ describe('volumetric hierarchy navigator', () => {
   it('offers terminal creation only inside a session and reflects availability', () => {
     const panes = [pane('a', 'ws', '$2')];
     const createControls = (navigator: ReturnType<typeof createHierarchyNavigator>) =>
-      nodeMeshes(navigator).filter((object) => object.userData.inputAction === 'createPane');
+      nodeMeshes(navigator).filter((object) => getAction(object)?.type === 'createPane');
     const top = createHierarchyNavigator(panes, 'helix', { path: ['workspace:ws'], page: 0 });
     expect(createControls(top)).toHaveLength(0);
     top.dispose();
@@ -487,7 +488,7 @@ describe('volumetric hierarchy navigator', () => {
     );
     const group = nodeMeshes(home).find(
       (object) =>
-        object.userData.inputAction === 'hierarchyNode' &&
+        getAction(object)?.type === 'hierarchyNode' &&
         object.userData.hierarchyPath?.[0] === 'agents:roster',
     );
     expect(group?.userData.originalTitle).toBe('Agents (2)');
@@ -503,7 +504,7 @@ describe('volumetric hierarchy navigator', () => {
       () => roster,
     );
     const agentPanes = nodeMeshes(opened).filter(
-      (object) => object.userData.inputAction === 'pane' && object.type === 'Mesh',
+      (object) => getAction(object)?.type === 'pane' && object.type === 'Mesh',
     );
     expect([...new Set(agentPanes.map((object) => object.userData.paneId))]).toEqual(['%2', '%3']);
     const blockedPane = agentPanes.find((object) => object.userData.paneId === '%3');
@@ -520,7 +521,7 @@ describe('volumetric hierarchy navigator', () => {
       [['state_icon', 'agent'], ['pane']],
     );
     const compactPane = nodeMeshes(compact).find(
-      (object) => object.userData.inputAction === 'pane' && object.userData.paneId === '%3',
+      (object) => getAction(object)?.type === 'pane' && object.userData.paneId === '%3',
     );
     // XR labels read the state word in place of the glyph; the help text joins every line.
     expect(compactPane?.userData.originalTitle).toBe('blocked · codex');

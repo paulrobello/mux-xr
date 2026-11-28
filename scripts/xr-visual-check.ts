@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, type Page, type Route } from 'playwright';
 import type { PaneDescriptor } from '../src/contracts';
+import { getAction } from '../src/xr/panel-actions';
 import { assert } from './lib/harness';
 
 type VisualThree = typeof import('three');
@@ -45,6 +46,8 @@ const HIGHLIGHT_SCREENSHOT = join(REVIEW_DIR, 'quest-keyboard-native-highlight.p
 function fixtureThreeSource(realThreeUrl: string): string {
   return `
 import * as RealThree from ${JSON.stringify(realThreeUrl)};
+import { getAction } from ${JSON.stringify(join(process.cwd(), 'src/xr/panel-actions.ts'))};
+Object.assign(globalThis, { getAction });
 export * from ${JSON.stringify(realThreeUrl)};
 
 const controllerGroups = [new RealThree.Group(), new RealThree.Group()];
@@ -302,7 +305,7 @@ async function createFixture(page: Page): Promise<void> {
         ].map(([x, y, z]) => new THREE.Vector3(x, y, z).project(viewCamera));
         let visibleKeys = 0;
         keyboard.traverse((object: import('three').Object3D) => {
-          if (object.userData.inputAction === 'key' && object.visible) visibleKeys += 1;
+          if (getAction(object)?.type === 'key' && object.visible) visibleKeys += 1;
         });
         const renderer = (
           window as unknown as { __muxXRVisualRenderer?: { getContext(): WebGLRenderingContext } }
@@ -323,10 +326,10 @@ async function createFixture(page: Page): Promise<void> {
           if (
             object.name.startsWith('xr-') &&
             ['inputScale', 'inputReset', 'selectedScale', 'resetLayout'].includes(
-              String(object.userData.inputAction),
+              String(getAction(object)?.type),
             )
           ) {
-            xrTransformButtons.push(String(object.userData.inputAction));
+            xrTransformButtons.push(String(getAction(object)?.type));
           }
         });
         const highlightedKey = (() => {

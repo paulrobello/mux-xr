@@ -15,6 +15,7 @@ import { dimHandColor, HAND_COLOR_PRESETS, ON_TOP_LAYER } from '@par/xr-workspac
 import * as THREE from 'three';
 import { BACKGROUND_MODES } from '../../src/contracts';
 import { BACKGROUND_LABELS } from '../../src/xr/background-picker';
+import { getAction } from '../../src/xr/panel-actions';
 import type { createWorkspaceScene } from '../../src/xr/scene';
 import {
   aimController,
@@ -480,7 +481,7 @@ describe('native XR controller event routing', () => {
     const swatches = (): THREE.Object3D[] => {
       const found: THREE.Object3D[] = [];
       workspace.scene.traverse((object) => {
-        if (object.userData.inputAction === 'handColor') found.push(object);
+        if (getAction(object)?.type === 'handColor') found.push(object);
       });
       return found;
     };
@@ -572,7 +573,7 @@ describe('native XR controller event routing', () => {
     const swatches = (action: string): THREE.Object3D[] => {
       const found: THREE.Object3D[] = [];
       workspace.scene.traverse((object) => {
-        if (object.userData.inputAction === action) found.push(object);
+        if (getAction(object)?.type === action) found.push(object);
       });
       return found;
     };
@@ -645,24 +646,22 @@ describe('native XR controller event routing', () => {
     };
     const captions = (): string[] =>
       picker()
-        .children.filter((child) => child.userData.inputAction === 'background')
+        .children.filter((child) => getAction(child)?.type === 'background')
         .map((child) => child.userData.labelText as string);
     expect(captions()).toEqual(BACKGROUND_MODES.slice(0, 6).map((mode) => BACKGROUND_LABELS[mode]));
-    const tiles = picker().children.filter(
-      (child) => child.userData.inputAction === 'backgroundTile',
-    );
+    const tiles = picker().children.filter((child) => getAction(child)?.type === 'backgroundTile');
     expect(tiles.map((tile) => tile.userData.background)).toEqual(BACKGROUND_MODES.slice(0, 6));
     hit(workspace, { inputAction: 'backgroundTile', background: 'gradient' });
     expect(workspace.state.background).toBe('gradient');
     const selected = picker().getObjectByName('xr-background-selected');
     const gradientTile = picker().children.find(
       (child) =>
-        child.userData.inputAction === 'backgroundTile' && child.userData.background === 'gradient',
+        getAction(child)?.type === 'backgroundTile' && child.userData.background === 'gradient',
     );
     expect(selected?.position.x).toBeCloseTo(gradientTile?.position.x ?? Number.NaN);
     expect(selected?.position.y).toBeCloseTo(gradientTile?.position.y ?? Number.NaN);
     const hud = workspace.scene.getObjectByName('xr-workspace-hud');
-    expect(hud?.children.some((child) => child.userData.inputAction === 'backgroundSelect')).toBe(
+    expect(hud?.children.some((child) => getAction(child)?.type === 'backgroundSelect')).toBe(
       false,
     );
     hit(workspace, { inputAction: 'openInput', mode: 'world' });
@@ -684,7 +683,7 @@ describe('native XR controller event routing', () => {
     };
     const shown = (): string[] =>
       picker()
-        .children.filter((child) => child.userData.inputAction === 'backgroundTile')
+        .children.filter((child) => getAction(child)?.type === 'backgroundTile')
         .map((child) => child.userData.background as string);
     // Opening on the last background scrolls it into view.
     expect(shown()).toContain(BACKGROUND_MODES[BACKGROUND_MODES.length - 1]);
@@ -692,12 +691,12 @@ describe('native XR controller event routing', () => {
       picker().getObjectByName('xr-background-scroll-down');
     const up = (): THREE.Object3D | undefined =>
       picker().getObjectByName('xr-background-scroll-up');
-    expect(down()?.userData.inputAction).toBe('noop');
-    expect(up()?.userData.inputAction).toBe('backgroundScroll');
-    while (up()?.userData.inputAction === 'backgroundScroll')
+    expect(getAction(down())?.type).toBe('noop');
+    expect(getAction(up())?.type).toBe('backgroundScroll');
+    while (getAction(up())?.type === 'backgroundScroll')
       hit(workspace, { inputAction: 'backgroundScroll', delta: -1 });
     expect(shown()).toEqual(BACKGROUND_MODES.slice(0, 6));
-    expect(down()?.userData.inputAction).toBe('backgroundScroll');
+    expect(getAction(down())?.type).toBe('backgroundScroll');
     hit(workspace, { inputAction: 'backgroundScroll', delta: 1 });
     expect(shown()).toEqual(BACKGROUND_MODES.slice(3, 9));
     const root = picker();
@@ -782,7 +781,7 @@ describe('native XR controller event routing', () => {
       workspace.showInput(mode);
       const root = workspace.scene.getObjectByName(`xr-${mode}-controls`);
       if (!root) throw new Error(`Panel missing: ${mode}`);
-      const actions = root.children.map((child) => child.userData.inputAction);
+      const actions = root.children.map((child) => getAction(child)?.type);
       expect(actions.includes('gazeInput')).toBe(mode === 'keyboard');
       expect(Boolean(root.getObjectByName('background-select'))).toBe(mode === 'world');
       expect(actions).not.toContain('mode');

@@ -130,12 +130,10 @@ export type PanelAction =
 
 /**
  * Stores the action and spreads its payload onto `userData`, so handler code reading
- * `hit.userData.delta` keeps working while `getAction` serves the typed object. The
- * `inputAction` string mirror is permanent: package widgets, hand contact, `getControlHints`,
- * the check scripts and the controller tests all identify controls by it.
+ * `hit.userData.delta` keeps working while `getAction` serves the typed object.
  */
 export function setAction(object: THREE.Object3D, action: PanelAction): void {
-  Object.assign(object.userData, action, { inputAction: action.type, action });
+  Object.assign(object.userData, action, { action });
 }
 
 /** Builds the data bag `createLabelButton` takes: payload plus the style keys it applies. */
@@ -143,7 +141,7 @@ export function actionData(
   action: PanelAction,
   style: Record<string, unknown> = {},
 ): Record<string, unknown> {
-  return { ...style, ...action, inputAction: action.type, action };
+  return { ...style, ...action, action };
 }
 
 /**
@@ -160,8 +158,8 @@ export function actionOf(data: Record<string, unknown>): PanelAction | undefined
 }
 
 /** Reads back the typed action `setAction` (or a package widget's plain object) stored. */
-export function getAction(object: THREE.Object3D): PanelAction | undefined {
-  return actionOf(object.userData);
+export function getAction(object: THREE.Object3D | undefined): PanelAction | undefined {
+  return object ? actionOf(object.userData) : undefined;
 }
 
 /** Exhaustiveness guard for `switch (action.type)` dispatch sites. */

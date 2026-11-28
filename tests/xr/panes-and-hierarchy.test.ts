@@ -13,6 +13,7 @@ vi.mock('three', async (importOriginal) =>
 
 import * as THREE from 'three';
 import type { PaneDescriptor } from '../../src/contracts';
+import { getAction } from '../../src/xr/panel-actions';
 import type { createWorkspaceScene } from '../../src/xr/scene';
 import {
   aimController,
@@ -135,7 +136,7 @@ describe('native XR controller event routing', () => {
     fakeXR.presenting = false;
     workspace.setUpdateAvailable(true);
     const hud = workspace.scene.getObjectByName('xr-workspace-hud');
-    const notice = hud?.children.find((child) => child.userData.inputAction === 'reloadUpdate');
+    const notice = hud?.children.find((child) => getAction(child)?.type === 'reloadUpdate');
     if (!notice) throw new Error('XR update notice not found');
     expect(notice.visible).toBe(false);
     expect(() => hit(workspace, { inputAction: 'reloadUpdate' })).toThrow('Control not found');
@@ -222,7 +223,7 @@ describe('native XR controller event routing', () => {
     for (const root of xrRoots) {
       root?.traverse((object) => {
         expect(['inputScale', 'inputReset', 'selectedScale', 'resetLayout']).not.toContain(
-          object.userData.inputAction,
+          getAction(object)?.type,
         );
       });
     }
@@ -464,7 +465,7 @@ describe('native XR controller event routing', () => {
     const label = (key: string): string | undefined => {
       let found: string | undefined;
       workspace.scene.traverse((object) => {
-        if (object.userData.inputAction === 'key' && object.userData.key === key)
+        if (getAction(object)?.type === 'key' && object.userData.key === key)
           found = object.userData.labelText;
       });
       return found;

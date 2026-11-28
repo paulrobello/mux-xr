@@ -12,6 +12,7 @@ vi.mock('three', async (importOriginal) =>
 );
 
 import * as THREE from 'three';
+import { getAction } from '../../src/xr/panel-actions';
 import type { createWorkspaceScene } from '../../src/xr/scene';
 import {
   aimController,
@@ -252,7 +253,7 @@ describe('native XR controller event routing', () => {
       workspace.showInput('keyboard');
       workspace.setKeyboardCurvature(60);
       const root = workspace.scene.getObjectByName('xr-keyboard-controls') as THREE.Group;
-      const keys = root.children.filter((child) => child.userData.inputAction === 'key');
+      const keys = root.children.filter((child) => getAction(child)?.type === 'key');
       expect(keys).toHaveLength(68);
       for (const key of keys) {
         expect((key as THREE.Mesh).geometry).toBeInstanceOf(THREE.SphereGeometry);
@@ -422,7 +423,7 @@ describe('native XR controller event routing', () => {
       expect(dictationAction).toHaveBeenCalledTimes(2);
       workspace.setDictationState({ ...idle, status: 'transcribing' });
       expect(
-        (workspace.scene.getObjectByName('keyborb-dictation') as THREE.Mesh).userData.inputAction,
+        getAction(workspace.scene.getObjectByName('keyborb-dictation') as THREE.Mesh)?.type,
       ).toBe('noop');
     });
 

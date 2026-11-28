@@ -2,6 +2,7 @@ import { applyUIEnvironment, createScalableLabel, updateScalableLabel } from '@p
 import * as THREE from 'three';
 import { type DiagnosticEntry, diagnostics } from '../diagnostics';
 import { formatAge } from '../workspace/agent-roster';
+import { getAction } from './panel-actions';
 import { disposeOwned, type Widget } from './widgets';
 
 /** Rows shown before the "+N more" line. */
@@ -223,7 +224,7 @@ export function createDiagnosticsWidget(
   root.traverse((object) => {
     object.userData.widgetId = widgetId;
     object.userData.widgetKind = 'diagnostics';
-    if (!object.userData.inputAction) object.userData.inputAction = 'grabWidget';
+    if (!getAction(object)?.type) object.userData.inputAction = 'grabWidget';
   });
   render();
   return { root, update, dispose, setEntries, activate };

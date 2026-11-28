@@ -12,6 +12,7 @@ import type {
   HostStatsSnapshot,
   HostStatsSource,
 } from '../host-stats';
+import { getAction } from './panel-actions';
 import { disposeOwned, type Widget } from './widgets';
 
 export type HostLoadTone = 'ok' | 'warn' | 'critical' | 'unknown';
@@ -335,7 +336,7 @@ export function createHostLoadWidget(
   root.traverse((object) => {
     object.userData.widgetId = widgetId;
     object.userData.widgetKind = 'host-load';
-    if (!object.userData.inputAction) object.userData.inputAction = 'grabWidget';
+    if (!getAction(object)?.type) object.userData.inputAction = 'grabWidget';
   });
   root.userData.scaleLimits = [0.25, 2];
   return { root, update, dispose };

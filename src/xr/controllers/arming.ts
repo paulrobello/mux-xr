@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { previewCommandText } from '../../quick-commands';
+import { getAction } from '../panel-actions';
 import { CONFIRM_LABELS, type ConfirmAction } from '../panel-ui';
 import type { InputMode } from '../scene-context';
 import type { UICue } from '../ui-feedback';
@@ -92,7 +93,7 @@ export const createArming = (deps: ArmingDeps): ArmingController => {
     return `${verb}: ${previewCommandText(command.text, XR_PREVIEW_LENGTH)}`;
   };
   const syncArmedControls = (): void => {
-    const exit = deps.hudRoot()?.children.find((child) => child.userData.inputAction === 'exit') as
+    const exit = deps.hudRoot()?.children.find((child) => getAction(child)?.type === 'exit') as
       | THREE.Mesh
       | undefined;
     if (exit) {
