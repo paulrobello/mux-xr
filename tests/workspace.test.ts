@@ -116,6 +116,73 @@ describe('workspace metadata connection', () => {
     expect(normalizeTree(create(MuxTreeSnapshotSchema)).panes).toEqual([]);
   });
 
+  it('maps window split geometry onto panes and omits it when the producer predates it', () => {
+    const treeOf = (...panes: Parameters<typeof create<typeof MuxTreePaneSchema>>[1][]) =>
+      create(MuxTreeSnapshotSchema, {
+        workspaces: [
+          create(MuxTreeWorkspaceSchema, {
+            id: '+1',
+            name: 'Work',
+            sessions: [
+              create(MuxTreeSessionSchema, {
+                id: '$2',
+                name: 'Dev',
+                windows: [
+                  create(MuxTreeWindowSchema, {
+                    id: '@3',
+                    name: 'Build',
+                    layout: 'bb62,160x48,0,0{80x48,0,0,0,80x48,80,0,1}',
+                    panes: panes.map((pane) => create(MuxTreePaneSchema, pane)),
+                  }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      });
+    const panes = normalizeTree(
+      treeOf({ id: '%1', cols: 80, rows: 48 }, { id: '%2', cols: 80, rows: 48, x: 80, y: 0 }),
+    ).panes;
+    expect(panes[0].windowLayout).toBe('bb62,160x48,0,0{80x48,0,0,0,80x48,80,0,1}');
+    expect(panes[0].windowCellX).toBeUndefined();
+    expect(panes[0].windowCellY).toBeUndefined();
+    expect(panes[1].windowCellX).toBe(80);
+    expect(panes[1].windowCellY).toBe(0);
+  });
+
+  it('leaves window geometry off an older producer without layout or offsets', () => {
+    const tree = create(MuxTreeSnapshotSchema, {
+      workspaces: [
+        create(MuxTreeWorkspaceSchema, {
+          id: '+1',
+          name: 'Work',
+          sessions: [
+            create(MuxTreeSessionSchema, {
+              id: '$2',
+              name: 'Dev',
+              windows: [
+                create(MuxTreeWindowSchema, {
+                  id: '@3',
+                  name: 'Build',
+                  panes: [
+                    create(MuxTreePaneSchema, { id: '%1', cols: 80, rows: 48 }),
+                    create(MuxTreePaneSchema, { id: '%2', cols: 80, rows: 48 }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
+    const panes = normalizeTree(tree).panes;
+    for (const pane of panes) {
+      expect(pane.windowCellX).toBeUndefined();
+      expect(pane.windowCellY).toBeUndefined();
+      expect(pane.windowLayout).toBeUndefined();
+    }
+  });
+
   it('reads held-pane process state from the tree and keeps unknown states unset', () => {
     const treeOf = (...panes: Parameters<typeof create<typeof MuxTreePaneSchema>>[1][]) =>
       create(MuxTreeSnapshotSchema, {

@@ -27,6 +27,15 @@ export interface PaneDescriptor {
   /** Whether the pane is its window's active pane, and whether its window is the active one. */
   active?: boolean;
   windowActive?: boolean;
+  /**
+   * The pane's cell rectangle inside its window, from the mux tree snapshot. Absent together
+   * with the other three when the producer predates split geometry, which disables the
+   * whole-window composite panel for that window.
+   */
+  windowCellX?: number;
+  windowCellY?: number;
+  /** The window's full unzoomed tmux layout string, passed through untouched. */
+  windowLayout?: string;
   /** From the mux tree snapshot; absent when the producer sent an unknown state. */
   process?: PaneProcess;
 }

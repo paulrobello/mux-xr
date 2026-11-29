@@ -40,6 +40,9 @@ function _exhaustivePrefix(action: PanelAction): string {
     case 'selectAgentPane':
     case 'selectBellPane':
     case 'pane':
+    case 'openWindowPanel':
+    case 'compositeLeaf':
+    case 'closeComposite':
     case 'radialAction':
     case 'wristMenu':
     case 'grabRadial':

@@ -56,6 +56,9 @@ export type PanelAction =
       hierarchyPath?: string[];
       hierarchyPage?: number;
     } & NodeCopy)
+  | ({ type: 'openWindowPanel'; windowId?: string } & NodeCopy)
+  | { type: 'compositeLeaf'; windowId?: string; paneId?: string }
+  | { type: 'closeComposite'; windowId?: string }
   | { type: 'radialAction'; radialAction?: RadialMenuAction }
   | { type: 'wristMenu' }
   | { type: 'grabRadial' }

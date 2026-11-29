@@ -128,6 +128,7 @@ import {
 } from './command-editor';
 import { createArming } from './controllers/arming';
 import { createClipboard } from './controllers/clipboard';
+import { createCompositeWindowPanels } from './controllers/composite-window-panels';
 import { createHandInput, type DragState } from './controllers/hand-input';
 import { createHierarchyTouchController } from './controllers/hierarchy-touch';
 import { createNamedLayouts } from './controllers/named-layouts';
@@ -207,6 +208,7 @@ import {
   type WidgetHost,
 } from './widget-types';
 import type { Widget } from './widgets';
+import { windowGeometryPresent } from './window-layout';
 
 type InputKind = 'hand' | 'controller';
 /**
@@ -773,6 +775,12 @@ export function createWorkspaceScene(
     settings?: SettingsStore;
     /** The host service connection host-backed widgets use; defaults to the page's own. */
     host?: WidgetHost;
+    /**
+     * Surface factory the whole-window composite panels use for panes not already attached as
+     * individual pop-outs. Absent on hosts without one, where the composite reuses only the
+     * pop-out surfaces it finds.
+     */
+    createCompositeSurface?: (pane: PaneDescriptor) => TerminalSurface | undefined;
   } = {},
 ): WorkspaceScene {
   const feedback = options.feedback ?? createUIFeedback();
@@ -1152,6 +1160,23 @@ export function createWorkspaceScene(
     poseViewer: () => poseViewer(),
     panelSize: { width: PANEL_WIDTH, height: PANEL_HEIGHT },
     scrollStrip: { width: SCROLL_STRIP_WIDTH, opacity: SCROLL_STRIP_OPACITY },
+  });
+  const compositeWindows = createCompositeWindowPanels({
+    scene,
+    renderer: () => renderer,
+    mutableState,
+    accent,
+    uiEnvironment,
+    panelSize: { width: PANEL_WIDTH, height: PANEL_HEIGHT },
+    availablePanes: () => availablePanes,
+    sharedSurface: (id) => terminalPanels.panels.get(id)?.surface,
+    createSurface: options.createCompositeSurface
+      ? (pane) => options.createCompositeSurface?.(pane)
+      : null,
+    disposeObject,
+    updateLabel,
+    notify: () => notify(),
+    viewer: () => poseViewer(),
   });
   const clipboardCtl = createClipboard({
     bridge: clipboard,
@@ -2260,6 +2285,7 @@ export function createWorkspaceScene(
         .filter(isPanelShown)
         .map((panel) => panel.root)
         .concat(
+          compositeWindows.roots(),
           inputRoot ? [inputRoot] : [],
           hudRoot ? [hudRoot] : [],
           [...widgets.values()].map((widget) => widget.root),
@@ -4253,6 +4279,24 @@ export function createWorkspaceScene(
       case 'closePane':
         if (action.terminalId) actions.closePane(action.terminalId);
         return true;
+      case 'openWindowPanel': {
+        const windowId = typeof action.windowId === 'string' ? action.windowId : '';
+        const windowPanes = availablePanes.filter((pane) => pane.windowId === windowId);
+        if (!windowId || windowPanes.length < 2 || !windowGeometryPresent(windowPanes)) {
+          setNotice('That window has no openable split layout.');
+          return true;
+        }
+        if (!compositeWindows.open(windowId)) {
+          setNotice('That window could not attach its panes.');
+          return true;
+        }
+        hideInput();
+        return true;
+      }
+      case 'compositeLeaf':
+      case 'closeComposite':
+        compositeWindows.handleAction(action, hit);
+        return true;
       case 'toggleConnection':
         if (action.terminalId) actions.togglePaneConnection(action.terminalId);
         return true;
@@ -4439,6 +4483,24 @@ export function createWorkspaceScene(
     if (!paneId) return true;
     switch (action.type) {
       case 'key': {
+        const leafSurface = compositeWindows.leafInputSurface(paneId);
+        if (leafSurface) {
+          const modifier = action.modifier;
+          if (modifier) {
+            modifierState.tap(modifier);
+            syncModifierVisuals();
+            setModifierVisual(hit, Boolean(modifierState.active[modifier]), accent.hex);
+            if (modifier === 'shift') refreshInputRoot(inputMode);
+            return true;
+          }
+          const modifiers = Object.keys(modifierState.active).length
+            ? { ...modifierState.active }
+            : undefined;
+          leafSurface.sendKey(action.key as string, modifiers);
+          consumeArmedModifiers();
+          if (inputMode === 'keyboard') refreshInputRoot(inputMode);
+          return true;
+        }
         actions.selectPane(paneId);
         const modifier = action.modifier;
         if (modifier) {
@@ -4533,6 +4595,13 @@ export function createWorkspaceScene(
           (Math.hypot(panel.width, panel.height) / 2 + 1) * panel.root.scale.x,
       );
     }
+    for (const compositeRoot of compositeWindows.roots()) {
+      compositeRoot.getWorldPosition(reachPosition);
+      reach = Math.max(
+        reach,
+        raycaster.ray.origin.distanceTo(reachPosition) + 3 * compositeRoot.scale.x,
+      );
+    }
     for (const root of [
       inputRoot,
       hudRoot,
@@ -4547,6 +4616,7 @@ export function createWorkspaceScene(
     const targets = [...terminalPanels.panels.values()]
       .filter(isPanelShown)
       .map((panel) => panel.root);
+    targets.push(...compositeWindows.roots());
     if (inputRoot) targets.push(inputRoot);
     if (hudRoot) targets.push(hudRoot);
     targets.push(messageToasts.root);
@@ -5541,6 +5611,7 @@ export function createWorkspaceScene(
   };
   const setAvailablePanes = (panes: PaneDescriptor[]): void => {
     availablePanes.splice(0, availablePanes.length, ...panes);
+    compositeWindows.prune(panes);
     for (const pane of panes) {
       const panel = terminalPanels.panels.get(pane.id);
       if (panel) {
@@ -5577,7 +5648,10 @@ export function createWorkspaceScene(
       else actions.openKeyboard();
       return;
     }
-    const targetId = mutableState.focusedTerminalId ?? mutableState.selectedTerminalId;
+    const targetId =
+      compositeWindows.leafTargetId() ??
+      mutableState.focusedTerminalId ??
+      mutableState.selectedTerminalId;
     mutableState.inputTargetId = targetId;
     mutableState.inputTargetTitle =
       availablePanes.find((pane) => pane.id === targetId)?.title ?? targetId;
@@ -6289,6 +6363,7 @@ export function createWorkspaceScene(
     focusQuadLayer = null;
     labelBatcher.dispose();
     for (const id of [...terminalPanels.panels.keys()]) terminalPanels.removeTerminal(id);
+    compositeWindows.dispose();
     namedLayouts.dispose();
     radialMenu.dispose();
     for (const kind of [...widgets.keys()]) removeWidget(kind, false);

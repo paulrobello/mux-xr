@@ -1,5 +1,6 @@
 import type {
   KeyModifiers,
+  PaneDescriptor,
   QuickCommand,
   TerminalMouseInput,
   TerminalSurface,
@@ -452,12 +453,17 @@ export function createApp(root: HTMLElement, deps: AppDeps = {}): App {
     notify: (message) => scene.notifyPicture(message),
     depth: createDefaultPictureDepth(),
   });
+  // The whole-window composite's surface factory is set once the pane controller exists; the
+  // composite only invokes it on user action, long after both declarations have run.
+  let compositeSurfaceFactory: ((pane: PaneDescriptor) => TerminalSurface | undefined) | null =
+    null;
   const scene = createWorkspaceScene(ui.sceneHost, actions, {
     onToastDismissed: (id) => toastSubscription.dismiss(id),
     onPictureClosed: (id) => pictures.closed(id),
     onPictureDepthView: (id, view) => pictures.setDepthView(id, view),
     pictures,
     settings: settingsStore,
+    createCompositeSurface: (pane) => compositeSurfaceFactory?.(pane),
   });
   const desktop = createDesktopPanels(ui.sceneHost, (id) => panes.selectPane(id), {
     onClose: (id) => panes.closePane(id),
@@ -540,6 +546,10 @@ export function createApp(root: HTMLElement, deps: AppDeps = {}): App {
         : []),
     ],
   });
+  compositeSurfaceFactory = (pane) =>
+    panes.demo
+      ? createDemoSurface(pane)
+      : createTerminalSurface(panes.endpoint, pane, settingsStore.get().streamerApiKey);
 
   toastSubscription.start();
   const setPageKey = mountPageKeyIndicator(document.body);

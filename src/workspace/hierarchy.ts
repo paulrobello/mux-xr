@@ -30,6 +30,11 @@ export function normalizeTree(tree: MuxTreeSnapshot): WorkspaceSnapshot {
             rows: pane.rows,
             active: pane.active,
             windowActive: window.active,
+            // Zero offsets carry no information (proto3 scalars decode to 0 when the producer
+            // omitted them), so omitting keeps an older daemon's panes free of the fields and
+            // the whole-window composite feature gated on real geometry.
+            ...(pane.x || pane.y ? { windowCellX: pane.x, windowCellY: pane.y } : {}),
+            ...(window.layout ? { windowLayout: window.layout } : {}),
             ...(process ? { process } : {}),
           });
         }

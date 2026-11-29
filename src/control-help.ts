@@ -80,6 +80,9 @@ export const HELP: { [K in ActionType]: HelpEntry<K> } = {
   selectAgentPane: null,
   selectBellPane: null,
   pane: 'Open or select this terminal pane',
+  openWindowPanel: 'Open every pane of this window on one split-layout composite panel',
+  compositeLeaf: 'Press to send typed input to this pane',
+  closeComposite: 'Close this whole-window panel',
   radialAction: (action) =>
     action.radialAction === 'warp'
       ? 'Right stick: left/right curves, up/down changes opacity. Hands use on-panel curvature controls.'

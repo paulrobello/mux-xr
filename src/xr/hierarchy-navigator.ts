@@ -14,6 +14,7 @@ import {
 import type { HierarchyStyle } from '../workspace/hierarchy-style';
 import type { PaneCreationState } from '../workspace/pane-create';
 import { type PanelAction, setAction } from './panel-actions';
+import { windowGeometryPresent } from './window-layout';
 
 const PAGE_SIZE = 6;
 const AMBER = '#e4a84a';
@@ -676,6 +677,38 @@ export function createHierarchyNavigator(
         originalTitle: title,
       },
       ready ? TEAL : MUTED_TEAL,
+    );
+  }
+  // A window with a genuine daemon split offers its whole-window composite panel; producers
+  // without split geometry keep the control off rather than inventing proportions.
+  const expandedNode =
+    normalized.path.length > 0
+      ? descendants({ key: '', kind: 'workspace', title: '', children: tree }, normalized.path)
+      : undefined;
+  const windowNode = expandedNode?.kind === 'window' ? expandedNode : undefined;
+  const windowPaneChildren = windowNode
+    ? windowNode.children.filter((child): child is Node & { pane: PaneDescriptor } =>
+        Boolean(child.pane),
+      )
+    : [];
+  if (
+    windowNode &&
+    windowPaneChildren.length >= 2 &&
+    windowGeometryPresent(windowPaneChildren.map((child) => child.pane))
+  ) {
+    const windowId = windowPaneChildren[0].pane.windowId;
+    const title = 'Open window panel';
+    addNavigationControl(
+      title,
+      normalized.path,
+      new THREE.Vector3(1.25, 0.3, 0.12),
+      {
+        type: 'openWindowPanel',
+        windowId,
+        helpText: `Open every pane of ${windowNode.title} on one split-layout panel`,
+        originalTitle: title,
+      },
+      TEAL,
     );
   }
   const rosterNode = tree[0]?.key === AGENTS_KEY ? tree[0] : undefined;
