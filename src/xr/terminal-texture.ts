@@ -4,6 +4,7 @@ import {
   type TerminalFiltering,
   validateTerminalFiltering,
 } from '../terminal/filtering';
+import type { TerminalPanel } from './scene';
 
 export interface TerminalTextureSurface {
   readonly canvas: HTMLCanvasElement;
@@ -230,4 +231,14 @@ export function createTerminalTexture(
       texture.dispose();
     },
   };
+}
+
+/** Applies a text zoom multiplier to a panel the way the Terminal panel's zoom buttons do. */
+export function applyTerminalFontZoom(panel: TerminalPanel, next: number): void {
+  panel.root.userData.fontZoom = next;
+  panel.texture.wrapS = THREE.ClampToEdgeWrapping;
+  panel.texture.wrapT = THREE.ClampToEdgeWrapping;
+  panel.texture.repeat.set(1 / next, 1 / next);
+  panel.texture.offset.set(0, 0);
+  panel.texture.needsUpdate = true;
 }

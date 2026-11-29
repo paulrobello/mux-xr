@@ -13,6 +13,7 @@ vi.mock('three', async (importOriginal) =>
 
 import * as THREE from 'three';
 import type { PaneDescriptor, TerminalSurface } from '../../src/contracts';
+import { NAMED_LAYOUTS_STORAGE_KEY_PREFIX } from '../../src/stores/named-layouts-store';
 import { getAction } from '../../src/xr/panel-actions';
 import type { createWorkspaceScene } from '../../src/xr/scene';
 import { terminalWarpPoint } from '../../src/xr/terminal-warp';
@@ -1299,5 +1300,108 @@ describe('native XR controller event routing', () => {
       workspace.dispose();
       container.remove();
     });
+  });
+});
+
+describe('named headset layouts', () => {
+  const SERVER = 'ws://streamer.test/ws';
+  const layoutKey = `${NAMED_LAYOUTS_STORAGE_KEY_PREFIX}${encodeURIComponent(SERVER)}`;
+  beforeEach(() => localStorage.removeItem(layoutKey));
+  afterEach(() => localStorage.removeItem(layoutKey));
+  const findData = (
+    ws: ReturnType<typeof createWorkspaceScene>,
+    data: Record<string, unknown>,
+  ): THREE.Object3D | undefined => {
+    try {
+      return objectWithData(ws, data);
+    } catch {
+      return undefined;
+    }
+  };
+
+  it('saves, applies, and shows the layout rows on the Arrange surface', () => {
+    const { workspace, container } = fixture();
+    try {
+      workspace.setNamedLayoutsServer(SERVER);
+      expect(workspace.namedLayoutSummaries()).toEqual([]);
+      const rootA = workspace.scene.getObjectByName('terminal-panel-pane-a') as THREE.Object3D;
+      rootA.position.set(0.2, 1.5, -1.5);
+      expect(workspace.saveNamedLayout('Wall')).toBe(true);
+      expect(workspace.namedLayoutSummaries()).toEqual([
+        { name: 'Wall', paneCount: 2, background: 'observatory' },
+      ]);
+      rootA.position.set(1.4, 0.6, -0.4);
+      const result = workspace.applyNamedLayout('Wall');
+      expect(result).toEqual({ applied: 2, placeholders: 0 });
+      expect(rootA.position.x).toBeCloseTo(0.2, 2);
+      expect(rootA.position.y).toBeCloseTo(1.5, 2);
+      expect(rootA.position.z).toBeCloseTo(-1.5, 2);
+      // The Arrange surface carries a Save button and one row per saved layout.
+      workspace.showInput('arrange');
+      expect(objectWithData(workspace, { type: 'saveLayout' })).toBeDefined();
+      const apply = objectWithData(workspace, { type: 'applyLayout', layoutName: 'Wall' });
+      expect(apply).toBeDefined();
+      expect(objectWithData(workspace, { type: 'deleteLayout', layoutName: 'Wall' })).toBeDefined();
+      // Deleting the applied layout keeps the placed panels where they are.
+      expect(workspace.deleteNamedLayout('Wall')).toBe(true);
+      expect(workspace.namedLayoutSummaries()).toEqual([]);
+      expect(rootA.position.x).toBeCloseTo(0.2, 2);
+      workspace.dispose();
+    } finally {
+      container.remove();
+    }
+  });
+
+  it('auto-names XR saves and rebuilds the rows after each change', () => {
+    const { workspace, container } = fixture();
+    try {
+      workspace.setNamedLayoutsServer(SERVER);
+      expect(workspace.saveNamedLayoutAuto()).toBe('Layout 1');
+      expect(workspace.saveNamedLayoutAuto()).toBe('Layout 2');
+      expect(workspace.namedLayoutSummaries().map((entry) => entry.name)).toEqual([
+        'Layout 1',
+        'Layout 2',
+      ]);
+      workspace.showInput('arrange');
+      expect(
+        objectWithData(workspace, { type: 'applyLayout', layoutName: 'Layout 2' }),
+      ).toBeDefined();
+      expect(workspace.deleteNamedLayout('Layout 1')).toBe(true);
+      workspace.showInput('arrange');
+      expect(findData(workspace, { type: 'applyLayout', layoutName: 'Layout 1' })).toBeUndefined();
+      expect(findData(workspace, { type: 'applyLayout', layoutName: 'Layout 2' })).toBeDefined();
+      workspace.dispose();
+    } finally {
+      container.remove();
+    }
+  });
+
+  it('places a placeholder at the saved pose for a pane that is not attached', () => {
+    const { workspace, container } = fixture();
+    try {
+      workspace.setNamedLayoutsServer(SERVER);
+      const rootB = workspace.scene.getObjectByName('terminal-panel-pane-b') as THREE.Object3D;
+      rootB.position.set(-0.9, 1.7, -1.4);
+      expect(workspace.saveNamedLayout('Wall')).toBe(true);
+      workspace.removeTerminal('pane-b');
+      const result = workspace.applyNamedLayout('Wall');
+      expect(result).toEqual({ applied: 1, placeholders: 1 });
+      const placeholder = workspace.scene.getObjectByName('named-layout-placeholder');
+      expect(placeholder?.userData.namedLayoutPlaceholder).toBe('pane-b');
+      expect(placeholder?.position.x).toBeCloseTo(-0.9, 2);
+      expect(placeholder?.position.y).toBeCloseTo(1.7, 2);
+      expect(placeholder?.position.z).toBeCloseTo(-1.4, 2);
+      const label = placeholder?.children.find((child) => child.userData.labelText === 'B');
+      expect(label).toBeDefined();
+      expect(getAction(placeholder)).toBeUndefined();
+      // A second apply replaces the placeholder instead of accumulating one.
+      expect(workspace.applyNamedLayout('Wall')).toEqual({ applied: 1, placeholders: 1 });
+      expect(
+        workspace.scene.children.filter((child) => child.userData.namedLayoutPlaceholder),
+      ).toHaveLength(1);
+      workspace.dispose();
+    } finally {
+      container.remove();
+    }
   });
 });

@@ -11,6 +11,7 @@ import type {
 } from '../contracts';
 import type { PasteReviewMode } from '../paste-review';
 import type { PictureImage } from '../pictures/picture-image';
+import type { NamedLayoutSummary } from '../stores/named-layouts-store';
 import type { TerminalFiltering } from '../terminal/filtering';
 import type { AgentRosterRow, AgentRows } from '../workspace/agent-roster';
 import type { HierarchyStyle } from '../workspace/hierarchy-style';
@@ -165,6 +166,16 @@ export interface SceneContext {
   arrangeTerminals(pattern: PanelArrangement): void;
   moveLayoutDepth(direction: number): void;
   resetLayout(): void;
+  /** Summaries of the layouts saved for this streamer on this headset. */
+  namedLayoutSummaries(): NamedLayoutSummary[];
+  /** Snapshots the attached panels under the name; false when invalid or nothing is attached. */
+  saveNamedLayout(name: string): boolean;
+  /** Saves under the first free `Layout N` name and returns it, or null when the save failed. */
+  saveNamedLayoutAuto(): string | null;
+  /** Restores a saved layout; null for an unknown name. */
+  applyNamedLayout(name: string): { applied: number; placeholders: number } | null;
+  /** Removes the saved record only. */
+  deleteNamedLayout(name: string): boolean;
   toggleWidget(kind: WidgetKind): void;
   setBackground(mode: BackgroundMode): void;
   backgroundThumbnail(mode: BackgroundMode): THREE.Texture | null;

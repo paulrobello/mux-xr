@@ -72,6 +72,7 @@ import {
 } from '../quick-commands';
 import { createSettingsStore, type SettingsStore } from '../settings/store';
 import type { DictationState } from '../speech-input';
+import { createNamedLayoutsStore, type NamedLayoutSummary } from '../stores/named-layouts-store';
 import {
   createStickyNoteStore,
   newStickyNoteId,
@@ -102,6 +103,7 @@ import type { ButtonFunction, ControllerButton } from '../workspace/controller-b
 import { type HierarchyStyle, validateHierarchyStyle } from '../workspace/hierarchy-style';
 import { validateKeyboardCurvature } from '../workspace/keyboard-curvature';
 import { type KeyborbMode, keyborbEnabled, validateKeyborbMode } from '../workspace/keyborb';
+import { normalizeOpenViewsServer } from '../workspace/open-views';
 import type { PaneCreationState } from '../workspace/pane-create';
 import { rosterProjectDirectory } from '../workspace/project-directory';
 import {
@@ -128,6 +130,7 @@ import { createArming } from './controllers/arming';
 import { createClipboard } from './controllers/clipboard';
 import { createHandInput, type DragState } from './controllers/hand-input';
 import { createHierarchyTouchController } from './controllers/hierarchy-touch';
+import { createNamedLayouts } from './controllers/named-layouts';
 import { createTerminalPanels } from './controllers/terminal-panels';
 import { createXrSession } from './controllers/xr-session';
 import {
@@ -174,6 +177,7 @@ import { STREAM_HEALTH_SAMPLE_MS, type StreamLinkInput } from './stream-health';
 import { terminalQualityAtDistance } from './terminal-lod';
 import { setTerminalMaterialFiltering } from './terminal-material';
 import type { TerminalTexture } from './terminal-texture';
+import { applyTerminalFontZoom } from './terminal-texture';
 import {
   createCurvedTerminalGeometry,
   getTerminalWarpBounds,
@@ -331,6 +335,18 @@ export interface WorkspaceScene {
   captureTerminalPose(id: string): SavedUIPose | null;
   captureWorkspaceState(): void;
   restoreTerminalPose(id: string, pose: SavedUIPose): void;
+  /** Sets the streamer endpoint named layouts persist under; null clears it. */
+  setNamedLayoutsServer(endpoint: string | null): void;
+  /** Snapshots the attached panels under the name; false when invalid or nothing is attached. */
+  saveNamedLayout(name: string): boolean;
+  /** Saves under the first free `Layout N` name and returns it, or null when it failed. */
+  saveNamedLayoutAuto(): string | null;
+  /** Restores a saved layout; null for an unknown name. */
+  applyNamedLayout(name: string): { applied: number; placeholders: number } | null;
+  /** Removes the saved record only. */
+  deleteNamedLayout(name: string): boolean;
+  /** Summaries of the layouts saved for this streamer on this headset. */
+  namedLayoutSummaries(): NamedLayoutSummary[];
   /** Toggle the radial; `controller` owns it, so a tracked hand gets hand-sized panels. */
   toggleRadialMenu(controller?: THREE.Group): void;
   setTerminalCurvature(id: string, degrees: number): void;
@@ -828,6 +844,9 @@ export function createWorkspaceScene(
   scene.add(radialMenu.root);
   const terminalPoseCache = new Map<string, SavedUIPose>();
   const terminalRestoredPoses = new Map<string, SavedUIPose>();
+  const namedLayoutsStore = createNamedLayoutsStore();
+  /** The normalized streamer endpoint named layouts persist under; null until a connection. */
+  let namedLayoutsServer: string | null = null;
   const poseStore = createUIPoseStore();
   const widgetPoseStore = createWidgetPoseStore();
   const stickyNoteStore = createStickyNoteStore();
@@ -6262,6 +6281,7 @@ export function createWorkspaceScene(
     focusQuadLayer = null;
     labelBatcher.dispose();
     for (const id of [...terminalPanels.panels.keys()]) terminalPanels.removeTerminal(id);
+    namedLayouts.dispose();
     radialMenu.dispose();
     for (const kind of [...widgets.keys()]) removeWidget(kind, false);
     controllerRoots.length = 0;
@@ -6315,6 +6335,33 @@ export function createWorkspaceScene(
   applyBackground(mutableState.background);
   createHud();
   uiEnvironment.warmPrograms(scene, camera);
+  const namedLayouts = createNamedLayouts({
+    store: namedLayoutsStore,
+    serverKey: () => namedLayoutsServer,
+    panels: () => terminalPanels.panels,
+    capturePose: captureCurrentTerminalPose,
+    applyPose: restoreTerminalPose,
+    fontZoomOf: (panel) => Number(panel.root.userData.fontZoom ?? 1),
+    applyFontZoom: applyTerminalFontZoom,
+    glassOpacityOf: (panel) => panel.opacity,
+    applyGlassOpacity: (id, value) => setTerminalOpacity(id, value),
+    background: () => mutableState.background,
+    setBackground,
+    scene,
+    createPlaceholderLabel: (text) => createScalableLabel(text, 0.6, 0.14),
+    disposeObject,
+    refreshArrange: () => {
+      if (inputRoot && inputMode === 'arrange') refreshInputRoot('arrange');
+    },
+    notify,
+  });
+  const saveNamedLayoutAuto = (): string | null => {
+    const taken = new Set(namedLayouts.layoutNames());
+    let index = 1;
+    while (taken.has(`Layout ${index}`)) index += 1;
+    const name = `Layout ${index}`;
+    return namedLayouts.saveCurrentLayout(name) ? name : null;
+  };
   let panelContext: SceneContext | null = null;
   /** Builds (once) and returns the SceneContext the panel modules read through. */
   function buildContext(): SceneContext {
@@ -6520,6 +6567,11 @@ export function createWorkspaceScene(
       arrangeTerminals,
       moveLayoutDepth,
       resetLayout,
+      namedLayoutSummaries: () => namedLayoutsStore.list(namedLayoutsServer ?? ''),
+      saveNamedLayout: (name: string) => namedLayouts.saveCurrentLayout(name),
+      saveNamedLayoutAuto,
+      applyNamedLayout: (name: string) => namedLayouts.applyLayout(name),
+      deleteNamedLayout: (name: string) => namedLayouts.deleteLayout(name),
       toggleWidget,
       setBackground,
       backgroundThumbnail,
@@ -6659,6 +6711,21 @@ export function createWorkspaceScene(
     toggleFocusMode,
     resetLayout,
     scaleSelectedPanel,
+    setNamedLayoutsServer: (endpoint: string | null): void => {
+      namedLayoutsServer = null;
+      if (!endpoint) return;
+      try {
+        namedLayoutsServer = normalizeOpenViewsServer(endpoint);
+      } catch {
+        namedLayoutsServer = null;
+      }
+      namedLayouts.dispose();
+    },
+    saveNamedLayout: (name: string) => namedLayouts.saveCurrentLayout(name),
+    saveNamedLayoutAuto: () => saveNamedLayoutAuto(),
+    applyNamedLayout: (name: string) => namedLayouts.applyLayout(name),
+    deleteNamedLayout: (name: string) => namedLayouts.deleteLayout(name),
+    namedLayoutSummaries: () => namedLayoutsStore.list(namedLayoutsServer ?? ''),
     moveLayoutDepth,
     getControlHints,
     dispose,

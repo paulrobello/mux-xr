@@ -48,6 +48,43 @@ export const arrangePanel: PanelModule = {
         button.position.set(direction < 0 ? -0.38 : 0.38, -0.28, 0);
         root.add(button);
       }
+      const save = createLabelButton('Save layout', 0.7, 0.11, actionData({ type: 'saveLayout' }));
+      save.position.set(-0.35, -0.45, 0);
+      root.add(save);
+    }
+    const summaries = ctx.namedLayoutSummaries();
+    const visible = summaries.slice(0, 5);
+    visible.forEach((layout, index) => {
+      const y = -0.62 - index * 0.17;
+      const name = createLabelButton(layout.name, 0.75, 0.1, actionData({ type: 'noop' }));
+      name.position.set(-0.52, y, 0);
+      root.add(name);
+      const apply = createLabelButton(
+        'Apply',
+        0.5,
+        0.1,
+        actionData({ type: 'applyLayout', layoutName: layout.name }),
+      );
+      apply.position.set(0.18, y, 0);
+      root.add(apply);
+      const remove = createLabelButton(
+        'Delete',
+        0.5,
+        0.1,
+        actionData({ type: 'deleteLayout', layoutName: layout.name }),
+      );
+      remove.position.set(0.62, y, 0);
+      root.add(remove);
+    });
+    if (summaries.length > 5) {
+      const more = createLabelButton(
+        `+${summaries.length - 5} more`,
+        0.75,
+        0.09,
+        actionData({ type: 'noop' }),
+      );
+      more.position.set(-0.52, -0.62 - 5 * 0.17, 0);
+      root.add(more);
     }
     const resetArmed = ctx.armedControl?.action === 'resetLayout';
     const reset = createLabelButton(
@@ -56,7 +93,7 @@ export const arrangePanel: PanelModule = {
       0.1,
       actionData({ type: 'resetLayout' }, resetArmed ? ARMED_STYLE : {}),
     );
-    reset.position.y = -0.45;
+    reset.position.set(0.35, -0.45, 0);
     root.add(reset);
   },
   handleAction(action, _hit, ctx) {
@@ -66,6 +103,26 @@ export const arrangePanel: PanelModule = {
         ctx.resetLayout();
         ctx.cue('recenter', ctx.lastSelectSource);
         return true;
+      case 'saveLayout': {
+        const name = ctx.saveNamedLayoutAuto();
+        ctx.showToast(name ? `Saved layout "${name}"` : 'Could not save the layout');
+        return true;
+      }
+      case 'applyLayout': {
+        const result = ctx.applyNamedLayout(String(action.layoutName ?? ''));
+        if (result)
+          ctx.showToast(
+            result.placeholders
+              ? `Applied layout · ${result.applied} panes · ${result.placeholders} unavailable`
+              : `Applied layout · ${result.applied} panes`,
+          );
+        return true;
+      }
+      case 'deleteLayout': {
+        const removed = ctx.deleteNamedLayout(String(action.layoutName ?? ''));
+        ctx.showToast(removed ? 'Layout deleted' : 'Layout not found');
+        return true;
+      }
       case 'layoutDepth':
         ctx.moveLayoutDepth(Number(action.direction));
         return true;

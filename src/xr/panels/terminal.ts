@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { actionData } from '../panel-actions';
 import { createLabelButton } from '../panel-ui';
 import type { PanelModule, SceneContext } from '../scene-context';
+import { applyTerminalFontZoom } from '../terminal-texture';
 
 export const terminalPanel: PanelModule = {
   title: (ctx) =>
@@ -192,12 +193,7 @@ export const terminalPanel: PanelModule = {
               ((panel.root.userData.fontZoom as number) ?? 1) + (action.direction as number) * 0.1,
             ),
           );
-          panel.root.userData.fontZoom = next;
-          panel.texture.wrapS = THREE.ClampToEdgeWrapping;
-          panel.texture.wrapT = THREE.ClampToEdgeWrapping;
-          panel.texture.repeat.set(1 / next, 1 / next);
-          panel.texture.offset.set(0, 0);
-          panel.texture.needsUpdate = true;
+          applyTerminalFontZoom(panel, next);
           if (ctx.inputRoot && ctx.inputMode === 'terminal') ctx.refreshInputRoot('terminal');
         }
         return true;

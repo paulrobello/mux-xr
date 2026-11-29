@@ -110,6 +110,9 @@ function _exhaustivePrefix(action: PanelAction): string {
     case 'resetLayout':
     case 'layoutDepth':
     case 'arrange':
+    case 'saveLayout':
+    case 'applyLayout':
+    case 'deleteLayout':
     case 'xrMode':
       return action.type;
     default:

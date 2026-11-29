@@ -19,6 +19,7 @@ import {
   type WorkspaceSettings,
 } from '../settings/store';
 import type { DictationAction, DictationState } from '../speech-input';
+import type { NamedLayoutSummary } from '../stores/named-layouts-store';
 import type { TerminalFiltering } from '../terminal/filtering';
 import { type PaneProcess, processBadge } from '../terminal/lifecycle';
 import { AGENTS_SORTS, type AgentRosterRow } from '../workspace/agent-roster';
@@ -29,6 +30,7 @@ import { forwardedActions, mountHostClipboardControls } from './actions';
 import { mountAgentRoster } from './agent-roster';
 import { mountCommandLibrary } from './input-drawer';
 import { mountKeyboard } from './keyboard';
+import { mountNamedLayoutsUI } from './named-layouts-ui';
 import { createSettingsBinding } from './settings-binding';
 import { mountSettingsControls } from './settings-controls';
 import { mountSettingsPanel } from './settings-panel';
@@ -69,6 +71,12 @@ export interface UICallbacks {
   onPassthrough?(mode: Exclude<XrEntryMode, 'vr'>): void;
   onSettingsChange?(settings: WorkspaceSettings): void;
   onResetLayout?(): void;
+  /** Saves the attached panels under the layout name; false when it was rejected. */
+  onSaveNamedLayout?(name: string): boolean;
+  /** Restores a saved layout, placing placeholders for panes that are not attached. */
+  onApplyNamedLayout?(name: string): { applied: number; placeholders: number } | null;
+  /** Removes the saved layout record only. */
+  onDeleteNamedLayout?(name: string): boolean;
   onDemo?(): void;
   onCommandsChange?(commands: QuickCommand[], scopeKey: string): void;
   onRefresh?(): void;
@@ -96,6 +104,8 @@ export interface WorkspaceUI {
   setPaneCreation(state: PaneCreationState): void;
   /** Show the par-mux agent roster; each row selects its pane through the tree path. */
   setAgentRoster(rows: readonly AgentRosterRow[]): void;
+  /** Re-renders the saved-layouts section from the summaries the app pushes. */
+  setNamedLayouts(summaries: readonly NamedLayoutSummary[]): void;
   setActivePane(id: string | undefined): void;
   getSettings(): WorkspaceSettings;
   getCommands(): QuickCommand[];
@@ -210,6 +220,16 @@ export function mountWorkspaceUI(
         setTerminalOpacity: (paneId, opacity) => terminalControls.opacity.set(paneId, opacity),
         qs: (selector) => qs(selector),
         renderAgents: () => agentRoster.render(),
+      })
+    : null;
+  let namedLayoutSummaries: NamedLayoutSummary[] = [];
+  const namedLayoutsUI = settingsPanel
+    ? mountNamedLayoutsUI({
+        panel: settingsPanel,
+        save: (name) => callbacks.onSaveNamedLayout?.(name) ?? false,
+        apply: (name) => callbacks.onApplyNamedLayout?.(name) ?? null,
+        remove: (name) => callbacks.onDeleteNamedLayout?.(name) ?? false,
+        summaries: () => namedLayoutSummaries,
       })
     : null;
   const qs = <T extends Element>(selector: string): T => {
@@ -467,6 +487,10 @@ export function mountWorkspaceUI(
     setPaneCreation(state) {
       paneCreation = { ...state };
       renderTree();
+    },
+    setNamedLayouts(summaries) {
+      namedLayoutSummaries = [...summaries];
+      namedLayoutsUI?.refresh();
     },
     setAgentRoster(rows) {
       agentRoster.setRows(rows);

@@ -126,6 +126,9 @@ export type PanelAction =
   | { type: 'resetLayout' }
   | { type: 'layoutDepth'; direction?: number }
   | { type: 'arrange'; pattern?: string }
+  | { type: 'saveLayout' }
+  | { type: 'applyLayout'; layoutName?: string }
+  | { type: 'deleteLayout'; layoutName?: string }
   | { type: 'xrMode'; xrMode?: string };
 
 /**

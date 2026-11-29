@@ -193,6 +193,9 @@ export const HELP: { [K in ActionType]: HelpEntry<K> } = {
     Number(action.direction) < 0
       ? 'Move all terminals closer; keep sizes'
       : 'Move all terminals farther; keep sizes',
+  saveLayout: 'Snapshot every open terminal into a named layout for this streamer',
+  applyLayout: (action) => `Restore the "${String(action.layoutName ?? '')}" layout`,
+  deleteLayout: (action) => `Delete the "${String(action.layoutName ?? '')}" layout`,
   arrange: (action) =>
     action.pattern === 'sphere'
       ? 'Arrange terminals on a sphere in front of you'

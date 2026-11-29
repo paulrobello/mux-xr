@@ -284,6 +284,7 @@ export function createApp(root: HTMLElement, deps: AppDeps = {}): App {
   const startDemo = (): void => {
     panes.persistOpenViews();
     panes.beginDemo();
+    scene.setNamedLayoutsServer(null);
     panes.quietly(detach);
     pendingRestoreNotice = null;
     agentRoster.clear();
@@ -295,6 +296,7 @@ export function createApp(root: HTMLElement, deps: AppDeps = {}): App {
 
   const connect = async (nextEndpoint: string): Promise<void> => {
     panes.persistOpenViews();
+    scene.setNamedLayoutsServer(nextEndpoint);
     const current = panes.beginConnection(nextEndpoint);
     panes.quietly(detach);
     agentRoster.clear();
@@ -422,6 +424,9 @@ export function createApp(root: HTMLElement, deps: AppDeps = {}): App {
         scene.setNotice(null);
       },
       onResetLayout: () => scene.resetLayout(),
+      onSaveNamedLayout: (name) => scene.saveNamedLayout(name),
+      onApplyNamedLayout: (name) => scene.applyNamedLayout(name),
+      onDeleteNamedLayout: (name) => scene.deleteNamedLayout(name),
       onArrange: (pattern) => {
         desktop.showPreview();
         scene.arrangeTerminals(pattern);
@@ -594,7 +599,15 @@ export function createApp(root: HTMLElement, deps: AppDeps = {}): App {
     eventTarget: window,
     userActivation: () => navigator.userActivation?.isActive ?? false,
   });
+  let lastLayoutSignature = '';
+  const syncNamedLayouts = (): void => {
+    const signature = JSON.stringify(scene.namedLayoutSummaries());
+    if (signature === lastLayoutSignature) return;
+    lastLayoutSignature = signature;
+    ui.setNamedLayouts(scene.namedLayoutSummaries());
+  };
   const stopPresentation = scene.subscribe((state) => {
+    syncNamedLayouts();
     for (const surface of panes.surfaces()) {
       ui.setTerminalCurvature(surface.pane.id, scene.getTerminalCurvature(surface.pane.id));
       ui.setTerminalOpacity(surface.pane.id, scene.getTerminalOpacity(surface.pane.id) * 100);
