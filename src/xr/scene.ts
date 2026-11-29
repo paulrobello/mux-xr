@@ -4926,12 +4926,20 @@ export function createWorkspaceScene(
     if (!panel) return null;
     return copyTerminalPose(terminalPoseCache.get(id) ?? captureCurrentTerminalPose(panel));
   };
+  const recordTerminalPose = (id: string, pose: SavedUIPose): void => {
+    terminalPoseCache.set(id, copyTerminalPose(pose));
+    terminalRestoredPoses.set(id, copyTerminalPose(pose));
+  };
   const restoreTerminalPose = (id: string, pose: SavedUIPose): void => {
     const panel = terminalPanels.panels.get(id);
     if (!panel) return;
-    terminalPoseCache.set(id, copyTerminalPose(pose));
-    terminalRestoredPoses.set(id, copyTerminalPose(pose));
+    recordTerminalPose(id, pose);
     applyUIPose(panel.root, pose, [0.3, 1.8], 100);
+    floorCorrectionPending = true;
+    correctTerminalFloor();
+  };
+  /** The same post-restore floor pass a direct restore applies, run when a tween lands. */
+  const settleTerminalPose = (): void => {
     floorCorrectionPending = true;
     correctTerminalFloor();
   };
@@ -6341,6 +6349,10 @@ export function createWorkspaceScene(
     panels: () => terminalPanels.panels,
     capturePose: captureCurrentTerminalPose,
     applyPose: restoreTerminalPose,
+    recordPose: recordTerminalPose,
+    settlePose: settleTerminalPose,
+    dragStates: () => dragStates,
+    focusActive: () => Boolean(paneFocus.activeId),
     fontZoomOf: (panel) => Number(panel.root.userData.fontZoom ?? 1),
     applyFontZoom: applyTerminalFontZoom,
     glassOpacityOf: (panel) => panel.opacity,
@@ -6355,6 +6367,7 @@ export function createWorkspaceScene(
     },
     notify,
   });
+  frameUpdaters.register(namedLayouts.update);
   const saveNamedLayoutAuto = (): string | null => {
     const taken = new Set(namedLayouts.layoutNames());
     let index = 1;

@@ -5,6 +5,7 @@ import {
   createNamedLayoutsStore,
   type NamedLayoutsStore,
 } from '../../../src/stores/named-layouts-store';
+import { applyUIPose, type SavedUIPose } from '../../../src/stores/ui-poses';
 import {
   createNamedLayouts,
   type NamedLayoutsDeps,
@@ -38,6 +39,8 @@ const makePanel = (id: string, position: [number, number, number]): TerminalPane
 
 const makeDeps = () => {
   const applied = new Map<string, { position: [number, number, number] }>();
+  const recorded = new Map<string, { position: [number, number, number] }>();
+  const settled: string[] = [];
   const zooms = new Map<string, number>();
   const opacities = new Map<string, number>();
   const backgrounds: string[] = [];
@@ -54,9 +57,19 @@ const makeDeps = () => {
       quaternion: [0, 0, 0, 1] as [number, number, number, number],
       scale: 1,
     })),
-    applyPose: vi.fn((id: string) => {
-      applied.set(id, { position: [0, 0, 0] });
+    applyPose: vi.fn((id: string, pose: SavedUIPose) => {
+      const panel = panelsRef.get(id);
+      if (panel) applyUIPose(panel.root, pose, [0.3, 1.8], 100);
+      applied.set(id, { position: [...pose.position] as [number, number, number] });
     }),
+    recordPose: vi.fn((id: string) => {
+      recorded.set(id, { position: [0, 0, 0] });
+    }),
+    settlePose: vi.fn((id: string) => {
+      settled.push(id);
+    }),
+    dragStates: vi.fn(() => dragsRef),
+    focusActive: vi.fn((): boolean => false),
     fontZoomOf: vi.fn((panel: TerminalPanel) => Number(panel.root.userData.fontZoom ?? 1)),
     applyFontZoom: vi.fn((panel: TerminalPanel, zoom: number) => {
       zooms.set(panel.id, zoom);
@@ -81,7 +94,18 @@ const makeDeps = () => {
     notify: vi.fn(),
   };
   const panelsRef = new Map<string, TerminalPanel>();
-  return { harness, applied, zooms, opacities, backgrounds, panelsRef };
+  const dragsRef = new Map<THREE.Group, { object: THREE.Group }>();
+  return {
+    harness,
+    applied,
+    recorded,
+    settled,
+    zooms,
+    opacities,
+    backgrounds,
+    panelsRef,
+    dragsRef,
+  };
 };
 
 type Harness = ReturnType<typeof makeDeps>;
@@ -91,6 +115,13 @@ const poseOf = (group: THREE.Object3D): [number, number, number] => [
   group.position.y,
   group.position.z,
 ];
+
+const expectPoseNear = (group: THREE.Object3D, target: [number, number, number]): void => {
+  const [x, y, z] = poseOf(group);
+  expect(x).toBeCloseTo(target[0], 4);
+  expect(y).toBeCloseTo(target[1], 4);
+  expect(z).toBeCloseTo(target[2], 4);
+};
 
 describe('named-layouts controller', () => {
   let env: Harness;
@@ -147,16 +178,103 @@ describe('named-layouts controller', () => {
     p2.root.position.set(9, 9, 9);
     const result = controller.applyLayout('Wall');
     expect(result).toEqual({ applied: 2, placeholders: 0 });
-    expect(env.harness.applyPose).toHaveBeenCalledWith(
+    expect(env.harness.recordPose).toHaveBeenCalledWith(
       'p1',
       expect.objectContaining({ position: [0.2, 1.5, -1.2] }),
     );
-    expect(env.harness.applyPose).toHaveBeenCalledWith(
+    expect(env.harness.recordPose).toHaveBeenCalledWith(
       'p2',
       expect.objectContaining({ position: [-0.9, 1.7, -1.4] }),
     );
+    expect(env.recorded.has('p1')).toBe(true);
+    expect(env.recorded.has('p2x')).toBe(false);
+    controller.update(0.5);
+    expectPoseNear(p1.root, [0.2, 1.5, -1.2]);
+    expectPoseNear(p2.root, [-0.9, 1.7, -1.4]);
+    expectPoseNear(impostor.root, [0, 0, 0]);
+    expect(env.settled).toEqual(['p1', 'p2']);
+  });
+
+  it('tweens matched panels toward the saved pose instead of teleporting them', () => {
+    const controller = createNamedLayouts(env.harness as unknown as NamedLayoutsDeps);
+    const p1 = makePanel('p1', [0.2, 1.5, -1.2]);
+    env.panelsRef.set('p1', p1);
+    controller.saveCurrentLayout('Wall');
+    p1.root.position.set(9, 9, 9);
+    controller.applyLayout('Wall');
+    controller.update(0.175);
+    // Halfway through the 350 ms tween the eased amount is exactly 0.5.
+    expectPoseNear(p1.root, [4.6, 5.25, 3.9]);
+    expect(env.settled).toEqual([]);
+    controller.update(0.5);
+    expectPoseNear(p1.root, [0.2, 1.5, -1.2]);
+    expect(env.settled).toEqual(['p1']);
+  });
+
+  it('a grab during the tween cancels it at the interruption pose with no resume', () => {
+    const controller = createNamedLayouts(env.harness as unknown as NamedLayoutsDeps);
+    const p1 = makePanel('p1', [0.2, 1.5, -1.2]);
+    env.panelsRef.set('p1', p1);
+    controller.saveCurrentLayout('Wall');
+    p1.root.position.set(9, 9, 9);
+    controller.applyLayout('Wall');
+    controller.update(0.1);
+    const held = p1.root.position.clone();
+    env.dragsRef.set(new THREE.Group(), { object: p1.root });
+    controller.update(0.2);
+    expect(p1.root.position.distanceTo(held)).toBeLessThan(1e-9);
+    env.dragsRef.clear();
+    // The cancelled tween never resumes toward the saved pose.
+    controller.update(0.2);
+    expect(p1.root.position.distanceTo(held)).toBeLessThan(1e-9);
+  });
+
+  it('a second apply replaces the in-flight tween cleanly', () => {
+    const controller = createNamedLayouts(env.harness as unknown as NamedLayoutsDeps);
+    const p1 = makePanel('p1', [0.2, 1.5, -1.2]);
+    env.panelsRef.set('p1', p1);
+    controller.saveCurrentLayout('Wall');
+    p1.root.position.set(-0.5, 1.1, -0.8);
+    controller.saveCurrentLayout('Other');
+    p1.root.position.set(9, 9, 9);
+    controller.applyLayout('Wall');
+    controller.update(0.1);
+    controller.applyLayout('Other');
+    controller.update(0.5);
+    expectPoseNear(p1.root, [-0.5, 1.1, -0.8]);
+    expect(env.settled.at(-1)).toBe('p1');
+  });
+
+  it('dispose mid-tween stops every scheduled write', () => {
+    const controller = createNamedLayouts(env.harness as unknown as NamedLayoutsDeps);
+    const p1 = makePanel('p1', [0.2, 1.5, -1.2]);
+    env.panelsRef.set('p1', p1);
+    controller.saveCurrentLayout('tween-dispose');
+    p1.root.position.set(9, 9, 9);
+    controller.applyLayout('tween-dispose');
+    controller.update(0.1);
+    const held = p1.root.position.clone();
+    controller.dispose();
+    controller.update(0.5);
+    expect(p1.root.position.distanceTo(held)).toBeLessThan(1e-9);
+    expect(env.settled).toEqual([]);
+    expect(env.harness.scene.children.some((child) => child.userData.namedLayoutPlaceholder)).toBe(
+      false,
+    );
+  });
+
+  it('apply lands instantly while focus mode is active instead of tweening', () => {
+    const controller = createNamedLayouts(env.harness as unknown as NamedLayoutsDeps);
+    env.harness.focusActive.mockReturnValue(true);
+    const p1 = makePanel('p1', [0.2, 1.5, -1.2]);
+    env.panelsRef.set('p1', p1);
+    controller.saveCurrentLayout('Wall');
+    p1.root.position.set(9, 9, 9);
+    controller.applyLayout('Wall');
     expect(env.applied.has('p1')).toBe(true);
-    expect(env.applied.has('p2x')).toBe(false);
+    expectPoseNear(p1.root, [0.2, 1.5, -1.2]);
+    controller.update(0.5);
+    expect(env.settled).toEqual([]);
   });
 
   it('places placeholders at saved poses and replaces them on the next apply', () => {

@@ -1331,11 +1331,17 @@ describe('named headset layouts', () => {
         { name: 'Wall', paneCount: 2, background: 'observatory' },
       ]);
       rootA.position.set(1.4, 0.6, -0.4);
+      const cameraBefore = workspace.camera.getWorldPosition(new THREE.Vector3());
       const result = workspace.applyNamedLayout('Wall');
       expect(result).toEqual({ applied: 2, placeholders: 0 });
+      // The restore tweens: nothing moves until the frame clock advances.
+      expect(rootA.position.x).toBeCloseTo(1.4, 2);
+      for (let time = 1000; time <= 1400; time += 16) fakeXR.frame?.(time);
       expect(rootA.position.x).toBeCloseTo(0.2, 2);
       expect(rootA.position.y).toBeCloseTo(1.5, 2);
       expect(rootA.position.z).toBeCloseTo(-1.5, 2);
+      const cameraAfter = workspace.camera.getWorldPosition(new THREE.Vector3());
+      expect(cameraAfter.distanceTo(cameraBefore)).toBeLessThan(1e-6);
       // The Arrange surface carries a Save button and one row per saved layout.
       workspace.showInput('arrange');
       expect(objectWithData(workspace, { type: 'saveLayout' })).toBeDefined();
@@ -1399,6 +1405,44 @@ describe('named headset layouts', () => {
       expect(
         workspace.scene.children.filter((child) => child.userData.namedLayoutPlaceholder),
       ).toHaveLength(1);
+      workspace.dispose();
+    } finally {
+      container.remove();
+    }
+  });
+
+  it('animates the restore and a grip on the panel cancels the tween', () => {
+    const { workspace, container } = fixture();
+    fakeXR.presenting = true;
+    try {
+      workspace.setNamedLayoutsServer(SERVER);
+      const rootA = workspace.scene.getObjectByName('terminal-panel-pane-a') as THREE.Object3D;
+      expect(workspace.saveNamedLayout('Wall')).toBe(true);
+      rootA.position.set(1.4, 0.6, -0.4);
+      const cameraBefore = workspace.camera.getWorldPosition(new THREE.Vector3());
+      expect(workspace.applyNamedLayout('Wall')).toEqual({ applied: 2, placeholders: 0 });
+      for (let time = 1000; time <= 1080; time += 16) fakeXR.frame?.(time);
+      // Mid-tween: between the moved pose and the saved default pose.
+      expect(rootA.position.x).toBeGreaterThan(-0.87);
+      expect(rootA.position.x).toBeLessThan(1.4);
+      expect(
+        workspace.camera.getWorldPosition(new THREE.Vector3()).distanceTo(cameraBefore),
+      ).toBeLessThan(1e-6);
+      // A grip on the panel cancels its tween and owns the transform.
+      hit(workspace, { terminalId: 'pane-a', terminalTitle: true }, 'squeezestart');
+      for (let time = 1100; time <= 1140; time += 16) fakeXR.frame?.(time);
+      const held = rootA.position.clone();
+      (fakeXR.controllers[0] as THREE.Group).position.x += 0.2;
+      for (let time = 1200; time <= 1240; time += 16) fakeXR.frame?.(time);
+      // The drag follows the controller: the tween is not fighting the grip.
+      expect(rootA.position.distanceTo(held)).toBeGreaterThan(0.05);
+      (fakeXR.controllers[0] as THREE.Group).dispatchEvent({ type: 'squeezeend' } as never);
+      // The release floor pass settles once; afterwards the cancelled tween never resumes.
+      for (let time = 1300; time <= 1330; time += 16) fakeXR.frame?.(time);
+      const released = rootA.position.clone();
+      for (let time = 1400; time <= 1500; time += 16) fakeXR.frame?.(time);
+      expect(rootA.position.distanceTo(released)).toBeLessThan(1e-9);
+      expect(rootA.position.x).not.toBeCloseTo(-0.87, 2);
       workspace.dispose();
     } finally {
       container.remove();
