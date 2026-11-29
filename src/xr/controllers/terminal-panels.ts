@@ -93,13 +93,19 @@ export interface TerminalPanelsController {
   applyTerminalOpacity(panel: TerminalPanel): void;
   cellAtUV(panel: TerminalPanel, uv: THREE.Vector2): { col: number; row: number };
   syncPanelFrame(panel: TerminalPanel): void;
+  /** Advances entrance fades; the scene registers this once on its frame updaters. */
+  update(deltaSeconds: number): void;
   /** No timers or listeners of its own; panel cleanup runs through `removeTerminal`. */
   dispose(): void;
 }
 
 /** Terminal panel registration, removal, frame and opacity state for the XR workspace. */
+const ENTRANCE_FADE_DURATION = 0.25;
+
 export const createTerminalPanels = (deps: TerminalPanelsDeps): TerminalPanelsController => {
   const panels = new Map<string, TerminalPanel>();
+  /** Panels fading in since they were added; materials return to canonical opacity on land. */
+  const entrances = new Map<string, { elapsed: number }>();
   const { width: PANEL_WIDTH, height: PANEL_HEIGHT } = deps.panelSize;
   const { width: SCROLL_STRIP_WIDTH, opacity: SCROLL_STRIP_OPACITY } = deps.scrollStrip;
 
@@ -410,6 +416,7 @@ export const createTerminalPanels = (deps: TerminalPanelsDeps): TerminalPanelsCo
     deps.setSelectedVisual();
     deps.paneFocus.add(root);
     if (deps.inputRoot() && deps.inputMode() === 'arrange') deps.refreshInputRoot('arrange');
+    entrances.set(panel.id, { elapsed: 0 });
     deps.notify();
   };
   const removeTerminal = (id: string): void => {
@@ -426,6 +433,7 @@ export const createTerminalPanels = (deps: TerminalPanelsDeps): TerminalPanelsCo
     for (const [source, capture] of deps.mouseCaptures())
       if (capture.id === id) deps.releaseMouse(source);
     panel.unsubscribe();
+    entrances.delete(id);
     deps.scene.remove(panel.root);
     panel.textureSource.dispose();
     panel.screen.material.map = null;
@@ -451,6 +459,17 @@ export const createTerminalPanels = (deps: TerminalPanelsDeps): TerminalPanelsCo
   };
   const applyTerminalOpacity = (panel: TerminalPanel): void =>
     deps.paneFocus.rebase(panel.root, () => applyTerminalOpacityNow(panel));
+  /** Multiplies every panel material's opacity by an entrance factor in [0, 1]. */
+  const applyEntranceFade = (panel: TerminalPanel, factor: number): void => {
+    setTerminalBackgroundOpacity(panel.screen.material, panel.opacity * factor);
+    panel.frame.material.opacity = panel.opacity * factor;
+    panel.frame.material.transparent = true;
+    panel.frame.material.depthWrite = factor >= 1;
+    panel.frameAccent.material.opacity =
+      (panel.id === deps.mutableState.selectedTerminalId ? 1 : panel.opacity) * factor;
+    for (const strip of Object.values(panel.scrollStrips))
+      strip.material.opacity = SCROLL_STRIP_OPACITY * factor;
+  };
   const applyTerminalOpacityNow = (panel: TerminalPanel): void => {
     setTerminalBackgroundOpacity(panel.screen.material, panel.opacity);
     const frame = panel.frame.material;
@@ -464,6 +483,26 @@ export const createTerminalPanels = (deps: TerminalPanelsDeps): TerminalPanelsCo
     frame.depthWrite = !transparent;
     frame.needsUpdate = true;
   };
+  const update = (deltaSeconds: number): void => {
+    if (!entrances.size) return;
+    const delta = Math.max(0, deltaSeconds);
+    for (const [id, entrance] of [...entrances]) {
+      const panel = panels.get(id);
+      if (!panel) {
+        entrances.delete(id);
+        continue;
+      }
+      entrance.elapsed = Math.min(ENTRANCE_FADE_DURATION, entrance.elapsed + delta);
+      const factor = entrance.elapsed / ENTRANCE_FADE_DURATION;
+      applyEntranceFade(panel, factor);
+      if (entrance.elapsed >= ENTRANCE_FADE_DURATION) {
+        entrances.delete(id);
+        // Canonical material state, exactly as a panel that never faded would sit.
+        applyTerminalOpacityNow(panel);
+      }
+    }
+  };
+
   const dispose = (): void => {};
 
   return {
@@ -473,6 +512,7 @@ export const createTerminalPanels = (deps: TerminalPanelsDeps): TerminalPanelsCo
     applyTerminalOpacity,
     cellAtUV,
     syncPanelFrame,
+    update,
     dispose,
   };
 };

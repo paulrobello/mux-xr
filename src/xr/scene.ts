@@ -132,6 +132,7 @@ import { createCompositeWindowPanels } from './controllers/composite-window-pane
 import { createHandInput, type DragState } from './controllers/hand-input';
 import { createHierarchyTouchController } from './controllers/hierarchy-touch';
 import { createNamedLayouts } from './controllers/named-layouts';
+import { createPanelMotion } from './controllers/panel-motion';
 import { createTerminalPanels } from './controllers/terminal-panels';
 import { createXrSession } from './controllers/xr-session';
 import {
@@ -1121,6 +1122,14 @@ export function createWorkspaceScene(
     });
   };
   const availablePanes: PaneDescriptor[] = [];
+  // One per-frame transform writer for panel roots: restore tweens and entrance animations both
+  // register here, so two writers never race one panel's scale or pose.
+  const panelMotion = createPanelMotion({
+    panels: () => terminalPanels.panels,
+    dragStates: () => dragStates,
+    focusActive: () => Boolean(paneFocus.activeId),
+  });
+  frameUpdaters.register(panelMotion.update);
   const terminalPanels = createTerminalPanels({
     scene,
     renderer: () => renderer,
@@ -1161,6 +1170,7 @@ export function createWorkspaceScene(
     panelSize: { width: PANEL_WIDTH, height: PANEL_HEIGHT },
     scrollStrip: { width: SCROLL_STRIP_WIDTH, opacity: SCROLL_STRIP_OPACITY },
   });
+  frameUpdaters.register(terminalPanels.update);
   const compositeWindows = createCompositeWindowPanels({
     scene,
     renderer: () => renderer,
@@ -2505,7 +2515,10 @@ export function createWorkspaceScene(
         applyUIPose(hudRoot, saved, hudRoot.userData.scaleLimits as [number, number]);
       for (const [id, pose] of terminalRestoredPoses) {
         const panel = terminalPanels.panels.get(id);
-        if (panel) applyUIPose(panel.root, pose, [0.3, 1.8], 100);
+        if (panel) {
+          panelMotion.cancel(id);
+          applyUIPose(panel.root, pose, [0.3, 1.8], 100);
+        }
       }
       poseRestorePending = false;
       floorCorrectionPending = true;
@@ -5003,6 +5016,7 @@ export function createWorkspaceScene(
   const restoreTerminalPose = (id: string, pose: SavedUIPose): void => {
     const panel = terminalPanels.panels.get(id);
     if (!panel) return;
+    panelMotion.cancel(id);
     recordTerminalPose(id, pose);
     applyUIPose(panel.root, pose, [0.3, 1.8], 100);
     floorCorrectionPending = true;
@@ -6114,6 +6128,7 @@ export function createWorkspaceScene(
     rememberTerminalPlacements();
   };
   const arrangeTerminals = (pattern: PanelArrangement): void => {
+    panelMotion.cancelAll();
     if (!terminalPanels.panels.size) return;
     endFocusMode(true);
     stripScrolls.clear();
@@ -6213,6 +6228,7 @@ export function createWorkspaceScene(
     rememberTerminalPlacements();
   };
   const resetLayout = (): void => {
+    panelMotion.cancelAll();
     resetHandContacts(false);
     contactGripArmed.clear();
     cancelTextSelection(undefined, true);
@@ -6426,7 +6442,7 @@ export function createWorkspaceScene(
     applyPose: restoreTerminalPose,
     recordPose: recordTerminalPose,
     settlePose: settleTerminalPose,
-    dragStates: () => dragStates,
+    motion: panelMotion,
     focusActive: () => Boolean(paneFocus.activeId),
     fontZoomOf: (panel) => Number(panel.root.userData.fontZoom ?? 1),
     applyFontZoom: applyTerminalFontZoom,
@@ -6442,7 +6458,8 @@ export function createWorkspaceScene(
     },
     notify,
   });
-  frameUpdaters.register(namedLayouts.update);
+  // namedLayouts.update now delegates to panelMotion.update, which is already registered above;
+  // registering both would advance every restore tween twice per frame.
   const saveNamedLayoutAuto = (): string | null => {
     const taken = new Set(namedLayouts.layoutNames());
     let index = 1;

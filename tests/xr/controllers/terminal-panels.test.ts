@@ -164,6 +164,27 @@ describe('terminal-panels controller', () => {
     expect(harness.syncFocusQuadLayer).not.toHaveBeenCalled();
   });
 
+  it('a new panel fades in over the entrance window and lands at canonical opacity', () => {
+    const controller = build(harness);
+    controller.addTerminal(makeSurface('p1'));
+    const panel = controller.panels.get('p1') as TerminalPanel;
+    controller.update(0.125);
+    const screen = panel.screen.material as THREE.MeshBasicMaterial & {
+      userData: { terminalBackgroundOpacity?: { value: number } };
+    };
+    const screenOpacity = screen.userData.terminalBackgroundOpacity?.value;
+    expect(screenOpacity).toBeGreaterThan(0);
+    expect(screenOpacity).toBeLessThan(1);
+    expect(panel.frame.material.opacity).toBeGreaterThan(0);
+    expect(panel.frame.material.opacity).toBeLessThan(1);
+    controller.update(0.5);
+    // Landed: every material sits exactly where a panel that never faded would sit.
+    expect(screen.userData.terminalBackgroundOpacity?.value).toBeCloseTo(panel.opacity, 6);
+    expect(panel.frame.material.opacity).toBe(panel.opacity);
+    controller.update(0.5);
+    expect(screen.userData.terminalBackgroundOpacity?.value).toBeCloseTo(panel.opacity, 6);
+  });
+
   it('removeTerminal unregisters the panel and runs the removal side effects', () => {
     const controller = build(harness);
     controller.addTerminal(makeSurface('p1'));

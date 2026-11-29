@@ -10,6 +10,7 @@ import {
   createNamedLayouts,
   type NamedLayoutsDeps,
 } from '../../../src/xr/controllers/named-layouts';
+import { createPanelMotion } from '../../../src/xr/controllers/panel-motion';
 import type { TerminalPanel } from '../../../src/xr/scene';
 
 const descriptor = (id: string, windowId = 'w1'): PaneDescriptor => ({
@@ -44,6 +45,9 @@ const makeDeps = () => {
   const zooms = new Map<string, number>();
   const opacities = new Map<string, number>();
   const backgrounds: string[] = [];
+  const panelsRef = new Map<string, TerminalPanel>();
+  const dragsRef = new Map<THREE.Group, { object: THREE.Group }>();
+  const focusActive = vi.fn((): boolean => false);
   const harness = {
     store: createNamedLayoutsStore(localStorage) as NamedLayoutsStore,
     serverKey: vi.fn((): string | null => 'ws://streamer'),
@@ -68,8 +72,12 @@ const makeDeps = () => {
     settlePose: vi.fn((id: string) => {
       settled.push(id);
     }),
-    dragStates: vi.fn(() => dragsRef),
-    focusActive: vi.fn((): boolean => false),
+    motion: createPanelMotion({
+      panels: () => panelsRef,
+      dragStates: () => dragsRef,
+      focusActive: () => focusActive(),
+    }),
+    focusActive,
     fontZoomOf: vi.fn((panel: TerminalPanel) => Number(panel.root.userData.fontZoom ?? 1)),
     applyFontZoom: vi.fn((panel: TerminalPanel, zoom: number) => {
       zooms.set(panel.id, zoom);
@@ -93,8 +101,6 @@ const makeDeps = () => {
     refreshArrange: vi.fn(),
     notify: vi.fn(),
   };
-  const panelsRef = new Map<string, TerminalPanel>();
-  const dragsRef = new Map<THREE.Group, { object: THREE.Group }>();
   return {
     harness,
     applied,

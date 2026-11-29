@@ -4,6 +4,7 @@ import { validPose } from '../../pose-validation';
 import type { NamedLayoutPane, NamedLayoutsStore } from '../../stores/named-layouts-store';
 import { applyUIPose, type SavedUIPose } from '../../stores/ui-poses';
 import type { TerminalPanel } from '../scene';
+import type { PanelMotion, PanelMotionTarget } from './panel-motion';
 
 /**
  * Everything the named-layouts controller needs from the scene closure. Getters keep live values,
@@ -23,8 +24,8 @@ export interface NamedLayoutsDeps {
   recordPose(id: string, pose: SavedUIPose): void;
   /** Runs the post-restore floor pass for a panel whose tween just landed. */
   settlePose(id: string): void;
-  /** The shared drag map; an entry aimed at a panel root interrupts that panel's tween. */
-  dragStates(): ReadonlyMap<THREE.Group, { object: THREE.Group }>;
+  /** The shared single-writer motion registry; restore tweens and entrances both live here. */
+  motion: PanelMotion;
   /** True while focus mode holds a panel; applies then land instantly instead of tweening. */
   focusActive(): boolean;
   fontZoomOf(panel: TerminalPanel): number;
@@ -68,23 +69,9 @@ export const PLACEHOLDER_BACKING_NAME = 'named-layout-placeholder-backing';
 const RESTORE_DURATION = 0.35;
 const SCALE_LIMITS: [number, number] = [0.3, 1.8];
 
-/** One panel's in-flight world-space tween from where it sits to its saved pose. */
-interface RestoreMotion {
-  root: THREE.Group;
-  from: { position: THREE.Vector3; quaternion: THREE.Quaternion; scale: number };
-  to: { position: THREE.Vector3; quaternion: THREE.Quaternion; scale: number };
-  elapsed: number;
-}
-
-const ease = (value: number): number => {
-  const t = Math.max(0, Math.min(1, value));
-  return t * t * (3 - 2 * t);
-};
-
 /** Named, headset-local terminal panel layouts for the XR workspace. */
 export const createNamedLayouts = (deps: NamedLayoutsDeps): NamedLayoutsController => {
   let placeholders: THREE.Group[] = [];
-  const motions = new Map<string, RestoreMotion>();
 
   const removePlaceholders = (): void => {
     for (const placeholder of placeholders) {
@@ -114,21 +101,16 @@ export const createNamedLayouts = (deps: NamedLayoutsDeps): NamedLayoutsControll
   };
 
   /** Replaces a panel's tween with one landing exactly where a direct restore would leave it. */
-  const startMotion = (id: string, panel: TerminalPanel, pose: SavedUIPose): void => {
+  const startRestoreMotion = (id: string, panel: TerminalPanel, pose: SavedUIPose): void => {
     if (!validPose(pose, 100)) return;
-    motions.set(id, {
-      root: panel.root,
-      from: {
-        position: panel.root.position.clone(),
-        quaternion: panel.root.quaternion.clone(),
-        scale: (panel.root.scale.x + panel.root.scale.y + panel.root.scale.z) / 3,
-      },
-      to: {
-        position: new THREE.Vector3(...pose.position),
-        quaternion: new THREE.Quaternion(...pose.quaternion),
-        scale: THREE.MathUtils.clamp(pose.scale, ...SCALE_LIMITS),
-      },
-      elapsed: 0,
+    const to: PanelMotionTarget = {
+      position: new THREE.Vector3(...pose.position),
+      quaternion: new THREE.Quaternion(...pose.quaternion),
+      scale: THREE.MathUtils.clamp(pose.scale, ...SCALE_LIMITS),
+    };
+    deps.motion.start(id, panel.root, to, {
+      duration: RESTORE_DURATION,
+      onLand: () => deps.settlePose(id),
     });
   };
 
@@ -180,7 +162,7 @@ export const createNamedLayouts = (deps: NamedLayoutsDeps): NamedLayoutsControll
           if (deps.focusActive()) deps.applyPose(pane.paneId, pane.pose);
           else {
             deps.recordPose(pane.paneId, pane.pose);
-            startMotion(pane.paneId, panel, pane.pose);
+            startRestoreMotion(pane.paneId, panel, pane.pose);
           }
         }
         if (pane.fontZoom !== undefined) deps.applyFontZoom(panel, pane.fontZoom);
@@ -199,29 +181,7 @@ export const createNamedLayouts = (deps: NamedLayoutsDeps): NamedLayoutsControll
   };
 
   const update = (deltaSeconds: number): void => {
-    if (!motions.size) return;
-    const delta = Math.max(0, deltaSeconds);
-    for (const [id, motion] of [...motions]) {
-      if (deps.panels().get(id)?.root !== motion.root) {
-        motions.delete(id);
-        continue;
-      }
-      // A grab of the panel cancels its tween at the current pose; no snap-back, no fight.
-      const grabbed = [...deps.dragStates().values()].some((drag) => drag.object === motion.root);
-      if (grabbed) {
-        motions.delete(id);
-        continue;
-      }
-      motion.elapsed = Math.min(RESTORE_DURATION, motion.elapsed + delta);
-      const amount = ease(motion.elapsed / RESTORE_DURATION);
-      motion.root.position.lerpVectors(motion.from.position, motion.to.position, amount);
-      motion.root.quaternion.slerpQuaternions(motion.from.quaternion, motion.to.quaternion, amount);
-      motion.root.scale.setScalar(THREE.MathUtils.lerp(motion.from.scale, motion.to.scale, amount));
-      if (motion.elapsed >= RESTORE_DURATION) {
-        motions.delete(id);
-        deps.settlePose(id);
-      }
-    }
+    deps.motion.update(deltaSeconds);
   };
 
   const deleteLayout = (name: string): boolean => {
@@ -244,7 +204,7 @@ export const createNamedLayouts = (deps: NamedLayoutsDeps): NamedLayoutsControll
 
   const dispose = (): void => {
     removePlaceholders();
-    motions.clear();
+    deps.motion.cancelAll();
   };
 
   return { saveCurrentLayout, applyLayout, update, deleteLayout, layoutNames, dispose };
