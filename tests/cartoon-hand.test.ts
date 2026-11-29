@@ -171,6 +171,21 @@ describe('cartoon tracked hands', () => {
     left.dispose();
     right.dispose();
   });
+  it.each(['left', 'right'] as const)(
+    'points the tracked %s wrist normal toward its dorsal axis',
+    (side) => {
+      const hand = trackedHand(side);
+      // WebXR wrist +Y is dorsal and -Z points toward the fingers.
+      hand.joints.wrist.rotation.x = Math.PI / 2;
+      hand.rotation.set(0.3, -0.5, 0.7);
+      const dorsal = new THREE.Vector3(0, 0, 1).applyQuaternion(hand.quaternion);
+      const visual = createCartoonHand();
+      visual.update(hand, new THREE.PerspectiveCamera(), side, 1 / 90);
+      expect(visual.wristBackNormal.dot(dorsal)).toBeGreaterThan(0.99);
+      visual.dispose();
+    },
+  );
+
   it('dims hand colors to 80% of their displayed sRGB values', () => {
     expect(dimHandColor(new THREE.Color(), '#ffffff').getHexString()).toBe('cccccc');
     expect(dimHandColor(new THREE.Color(), '#3b82f6').getHexString()).toBe('2f68c5');

@@ -366,6 +366,12 @@ export function createCartoonHand(options: CartoonHandOptions = {}): CartoonHand
           .normalize();
       normal.crossVectors(across, forward).normalize();
       backNormal.copy(normal).negate();
+      // Tracked wrist +Y is dorsal; synthetic wrists use the controller pose instead.
+      if (
+        hand !== synthetic &&
+        backNormal.dot(temp.set(0, 1, 0).applyQuaternion(wristRotation)) < 0
+      )
+        backNormal.negate();
       const width =
         haveIndex && haveLittle
           ? THREE.MathUtils.clamp(indexBase.distanceTo(littleBase) * 0.75, 0.056, 0.075)
