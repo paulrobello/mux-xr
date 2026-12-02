@@ -28,7 +28,7 @@ Use this guide for real par-mux panes and the optional macOS companion service. 
 
 ## Serve the built app
 
-Use a mux-enabled par-term-streamer and an existing par-mux daemon. Full hierarchy browsing needs the metadata WebSocket at `/ws?metadata=1` and the core tree request and snapshot messages. The plain streamer binary lacks mux support. [core-release.json](../core-release.json) pins core 0.91.0. See the [core 0.91 review](core-0.91.0-review.md) for artifact hashes, compatibility, and verification.
+Use a mux-enabled par-term-streamer and an existing par-mux daemon. Full hierarchy browsing needs the metadata WebSocket at `/ws?metadata=1` and the core tree request and snapshot messages. The plain streamer binary lacks mux support. [core-release.json](../core-release.json) pins core 0.95.0. See the [core 0.95 review](core-0.95.0-review.md) for artifact hashes, compatibility, and verification.
 
 Build the frontend with `make build`. Run the streamer in a par-mux pane with the actual binary, socket and TLS PEM paths. For LAN use, load your existing streamer authentication settings first. This example assumes HTTP Basic Auth is already configured with `PAR_TERM_HTTP_USER` and `PAR_TERM_HTTP_PASSWORD_HASH`. Use the HTTPS origin you will open on Quest.
 
@@ -36,8 +36,11 @@ Build the frontend with `make build`. Run the streamer in a par-mux pane with th
 /path/to/par-term-streamer --host 0.0.0.0 --port 4240 \
   --enable-http --web-root /absolute/path/to/mux-xr/dist \
   --mux-socket /path/to/par-mux.sock --tls-pem /path/to/existing.pem \
-  --allowed-origins https://mux-host.local:4240
+  --allowed-origins https://mux-host.local:4240 \
+  --read-write
 ```
+
+Since core 0.92.0 the streamer grants streaming clients read-only PTY access by default; `--read-write` restores the input path Mux XR needs. Keep it on only where the existing authentication already guards the listener.
 
 Since core 0.80.0, unauthenticated non-loopback binds require an explicit `--allow-unauthenticated` opt-in. Anyone who can reach an unauthenticated writable listener can send shell input. Keep the listener on the intended LAN and preserve your existing authentication and origin settings. Add `--allow-pane-create` only when users should be able to [create a terminal](WORKSPACE.md#create-terminals). Stop the streamer with Ctrl-C in its owning pane.
 

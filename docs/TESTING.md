@@ -125,7 +125,7 @@ Bring a private pair up from clean like this (verified 2026-11-17 with `make rea
 2. `par-mux --socket /tmp/<scratch>.sock start --no-attach --state-dir <scratch>/state` starts the private daemon on its own socket. The 0.83 daemon refuses to start when another daemon already serves the platform state file, so pin the scratch state dir. A `--no-attach` daemon exits once its tree has been empty for five seconds, so create the session (step 3) immediately after start or the daemon dies under the check.
 3. `par-mux --socket <scratch>.sock --cmd "new-session -d -s <name>"` must run before any `new-window`: a fresh daemon has no sessions, and `new-window` refuses with "no sessions exist" until one exists.
 4. Create the panes the check needs with `new-window` (two shell panes for `real-app-check`, whose marker commands need a shell to execute; `agent-roster-app-check` needs its panes running `claude` or `codex` processes so the daemon keeps the claims, per its table row).
-5. Start the streamer on a loopback port with an owned copy of `dist`: `.local/bin/streamer-candidate --host 127.0.0.1 --port 4241 --enable-http --web-root <scratch>/dist --mux-socket <scratch>.sock --allow-unauthenticated`. The default `MUX_XR_BASE_URL` of `http://127.0.0.1:4241` then needs no override. `agent-roster-app-check` additionally takes `MUX_XR_MUX_SOCKET=<scratch>.sock`.
+5. Start the streamer on a loopback port with an owned copy of `dist`: `.local/bin/streamer-candidate --host 127.0.0.1 --port 4241 --enable-http --web-root <scratch>/dist --mux-socket <scratch>.sock --allow-unauthenticated --read-write`. The default `MUX_XR_BASE_URL` of `http://127.0.0.1:4241` then needs no override. Since core 0.92.0 the streamer is read-only by default, so `--read-write` is required for the marker commands. `agent-roster-app-check` additionally takes `MUX_XR_MUX_SOCKET=<scratch>.sock`.
 6. Run the check with `MUX_XR_PRIVATE_TEST=1 make <target>`, then tear down: stop the streamer, `par-mux --socket <scratch>.sock stop`, and delete the scratch tree.
 
 ## Physical Quest checks
@@ -134,6 +134,6 @@ Browser and simulated XR checks establish software behavior. Verify real control
 
 ## Evidence
 
-See [historical verification](verification.md), [core compatibility](core-0.91.0-review.md), and the [performance reports](performance/) for recorded results.
+See [historical verification](verification.md), [core compatibility](core-0.95.0-review.md), and the [performance reports](performance/) for recorded results.
 
 The observatory's editable high/low sources, deterministic generator, hashes and technical reports are in [assets-source/observatory](../assets-source/observatory) and [scripts/assets](../scripts/assets). The runtime GLB is 2,528,120 bytes with 22,712 triangles and ten draw calls. Creative owner approval and Quest checks remain explicit.
