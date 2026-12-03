@@ -1,6 +1,6 @@
 import type { TerminalColorMode } from '../contracts';
 
-const ANSI16 = [
+export const ANSI16 = [
   '#000000',
   '#cd0000',
   '#00cd00',

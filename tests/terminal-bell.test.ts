@@ -49,6 +49,14 @@ vi.mock('@xterm/xterm', () => ({
         type: 'normal',
         getLine: () => ({ getCell: () => cell() }),
       },
+      normal: {
+        viewportY: 0,
+        baseY: 0,
+        cursorY: 0,
+        cursorX: 0,
+        type: 'normal',
+        getLine: () => ({ getCell: () => cell() }),
+      },
     };
     readonly modes = { applicationCursorKeysMode: false, mouseTrackingMode: 'none' };
     constructor() {

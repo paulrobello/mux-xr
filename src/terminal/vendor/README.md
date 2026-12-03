@@ -1,7 +1,22 @@
 # Terminal protocol provenance
 
-`terminal_pb.ts` is the generated `protoc-gen-es` 2.16.0 schema from Paul Robello's MIT-licensed `par-term-emu-core-rust` web frontend. It is pinned to the v0.90.0 tag at core commit `6c87ffdc484a01b2a2d65693743c3039f40c7dc5` and byte-identical to the binding at that tag. Against v0.81.0 it only adds the optional field `Connected.paneResizeReflow` (ENH-045, mux panes with daemon-side xterm-style resize reflow; older streamers leave it absent). It also includes the damage metadata, cwd reporting, pane-create protocol messages and the earlier optional fields, and keeps the existing generated message APIs. Runtime release and Apple Silicon artifact hashes are pinned in the project-root `core-release.json`.
+The modules here are vendored from Paul Robello's MIT-licensed
+`par-term-emu-core-rust` web frontend at the core release pinned in the
+project-root `core-release.json` (currently v0.95.0, commit
+`eb81856ebb2e221c73ce2da8cf371fec243cab2d`).
 
-SHA-256: `149c4be5e774aae1f6353acd9f036e1d07ae910cbee0ec666954280c1fb1f031`.
-
-The source of truth is core `proto/terminal.proto` at the pinned revision; its web frontend generation command is `bun run proto:generate`. The v0.77 protocol documents raw SGR bits 64 and 65, optional damage ranges/generation, and optional pane creation, but this client only vendors the generated compatibility surface for now. Update from a verified compatible core revision, preserve the generated file, and rerun the framing/metadata tests. The wrapper in `../protocol.ts` handles the existing one-byte compression flag and bounded zlib framing. It does not redefine the protobuf wire format.
+- `terminal_pb.ts` is the generated `protoc-gen-es` schema, byte-identical
+  to the binding at that tag. SHA-256:
+  `e9eeb0d58e96c4310b922ba858485b87503dde456ab59952e920c7b08581a643`.
+- `cell-border-geometry.ts` and `cell-border-grid.ts` are the core's
+  TypeScript border client (geometry engine and buffer-row state), pinned
+  to the same tag; the geometry is held to the core's committed golden
+  fixture by `tests/terminal-cell-border-vendor.test.ts` with
+  `tests/fixtures/cell-border-geometry-golden.json` (81 cases).
+- The wrapper in `../protocol.ts` handles the one-byte compression flag
+  and bounded zlib framing; it does not redefine the protobuf wire format.
+- The source of truth is core `proto/terminal.proto` and
+  `web-terminal-frontend/lib/` at the pinned tag; its generation command
+  is `bun run proto:generate`. Update from a verified compatible core
+  revision, preserve the generated files, and rerun the framing, metadata
+  and border tests.

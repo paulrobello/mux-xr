@@ -1,6 +1,8 @@
-import { create, toBinary } from '@bufbuild/protobuf';
+import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  CellBorderUpdateSchema,
+  ClientMessageSchema,
   ConnectedSchema,
   CwdChangedSchema,
   OutputSchema,
@@ -42,6 +44,20 @@ vi.mock('@xterm/xterm', () => ({
   Terminal: class {
     public buffer = {
       active: {
+        get type() {
+          return fakeBufferType;
+        },
+        get viewportY() {
+          return fakeViewportY;
+        },
+        baseY: 0,
+        cursorY: 0,
+        cursorX: 0,
+        getNullCell: () => ({}),
+        getLine: () =>
+          fakeCells.length ? { getCell: (index: number) => fakeCells[index] } : undefined,
+      },
+      normal: {
         get type() {
           return fakeBufferType;
         },
@@ -635,7 +651,8 @@ describe('terminal surface lifecycle', () => {
     );
     expect(surface.canResizeGrid).toBe(true);
     expect(surface.resizeGrid(100, 30)).toBe(true);
-    expect(ws.sent).toHaveLength(1);
+    // The connect-time cell-border declaration rides in `sent[0]`; the resize request follows.
+    expect(ws.sent).toHaveLength(2);
     expect(surface.cols).toBe(80);
     ws.message(
       frame(
@@ -883,6 +900,50 @@ describe('terminal color modes', () => {
     surface.disconnect();
     expect(surface.beginSelection?.({ col: 2, row: 1 })).toBe(true);
     surface.updateSelection?.({ col: 3, row: 1 });
+    surface.dispose();
+  });
+});
+
+describe('cell border declaration', () => {
+  it('declares the feature list after connect, applies snapshots, and re-declares on resize', async () => {
+    const { createTerminalSurface } = await import('../src/terminal/surface');
+    const surface = createTerminalSurface('http://127.0.0.1:9', pane());
+    surface.connect();
+    const ws = MockSocket.instances[0];
+    ws.open();
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'connected', value: create(ConnectedSchema, { cols: 80, rows: 24 }) },
+        }),
+      ),
+    );
+    const decode = (data: ArrayBuffer) =>
+      fromBinary(ClientMessageSchema, new Uint8Array(data).slice(1));
+    expect(ws.sent.map((data: ArrayBuffer) => decode(data).message.case).join(',')).toBe(
+      'cellBorderSupport',
+    );
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: {
+            case: 'cellBorders',
+            value: create(CellBorderUpdateSchema, { sets: [], rows: [] }),
+          },
+        }),
+      ),
+    );
+    expect(surface.status).toBe('connected');
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'resize', value: create(ResizeSchema, { cols: 100, rows: 30 }) },
+        }),
+      ),
+    );
+    expect(ws.sent.map((data: ArrayBuffer) => decode(data).message.case).join(',')).toBe(
+      'cellBorderSupport,cellBorderSupport',
+    );
     surface.dispose();
   });
 });

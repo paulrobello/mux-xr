@@ -1,5 +1,15 @@
 import type { IBufferCell, IBufferLine, Terminal } from '@xterm/xterm';
 import type { TerminalColorMode, TerminalDamageStats } from '../contracts';
+import { type BorderSet, borderGeometry, layerRects } from './vendor/cell-border-geometry';
+
+/** The border state a paint reads, when the stream carries cell borders. */
+export interface TerminalPainterBorders {
+  /** The border set at buffer `row` and `col`, undefined when unbordered. */
+  get(row: number, col: number): BorderSet | undefined;
+  /** A wire colour as a CSS colour. */
+  color(color: { kind?: string; value?: number } | undefined): string;
+}
+
 import { terminalColor } from './colors';
 
 const CELL_WIDTH = 11;
@@ -30,6 +40,8 @@ export interface TerminalPainterOptions {
   audit?: boolean;
   /** Time per paint for redrawing rows after a density change; at least one row is drawn. */
   redrawBudgetMs?: number;
+  /** The border state to draw; a null return (or absence) skips every border pass. */
+  borders?: () => TerminalPainterBorders | null;
 }
 
 export interface TerminalPainter {
@@ -48,6 +60,8 @@ export interface TerminalPainter {
   noteOutput(hint: TerminalDamageHint | null): void;
   /** Forget damage tracking, as on a fresh connection; scans fully until the next hint. */
   resetDamage(): void;
+  /** Marks viewport rows dirty so the next paint redraws them (border updates). */
+  invalidateRows(rows: number[]): void;
 }
 
 export function createTerminalPainter(
@@ -72,6 +86,8 @@ export function createTerminalPainter(
   let redrawRows = new Uint8Array(0);
   let redrawCount = 0;
   let scratch: HTMLCanvasElement | null = null;
+  let borderDirtyRows = new Uint8Array(0);
+  let borderDirtyCount = 0;
   const redrawBudgetMs = options.redrawBudgetMs ?? REDRAW_BUDGET_MS;
   let previousCursorRow = -1;
   let previousCursorX = -1;
@@ -147,6 +163,8 @@ export function createTerminalPainter(
     cachedBgValue = new Int32Array(length);
     cachedFlags = new Uint8Array(length);
     dirtyRows = new Uint8Array(rows);
+    borderDirtyRows = new Uint8Array(rows);
+    borderDirtyCount = 0;
     redrawRows = new Uint8Array(rows);
     redrawCount = 0;
     scanRows = new Uint8Array(rows);
@@ -195,6 +213,49 @@ export function createTerminalPainter(
     return changed;
   };
 
+  // Border strokes draw within the row pass in the protocol's layer order:
+  // outside fills and below-text strokes before any glyph, above-text
+  // strokes after them, matching the core's screenshot renderer. Only cells
+  // the grid knows about run the geometry engine, so an empty grid costs
+  // nothing.
+  const drawRowBorders = (
+    ctx: PainterContext,
+    row: number,
+    cols: number,
+    borders: TerminalPainterBorders | null,
+    layer: 'below' | 'above',
+  ): void => {
+    if (!borders) return;
+    const bufferRow = terminal.buffer.active.viewportY + row;
+    for (let col = 0; col < cols; col += 1) {
+      const set = borders.get(bufferRow, col);
+      if (!set) continue;
+      const neighbors = {
+        left: col > 0 ? borders.get(bufferRow, col - 1) : undefined,
+        right: col + 1 < cols ? borders.get(bufferRow, col + 1) : undefined,
+        above: borders.get(bufferRow - 1, col),
+        below: borders.get(bufferRow + 1, col),
+      };
+      const layered = layerRects(
+        borderGeometry(set, neighbors, CELL_WIDTH, LINE_HEIGHT),
+        CELL_WIDTH,
+        LINE_HEIGHT,
+      );
+      for (const key of layer === 'above'
+        ? (['above'] as const)
+        : (['outside', 'below'] as const)) {
+        for (const r of layered[key]) {
+          const color = r.paint.kind === 'outside' ? r.paint.color : r.paint.stroke.color;
+          setFillStyle(ctx, borders.color(color));
+          const previousAlpha = ctx.globalAlpha;
+          ctx.globalAlpha = r.alpha / 255;
+          ctx.fillRect(col * CELL_WIDTH + r.x, row * LINE_HEIGHT + r.y, r.w, r.h);
+          ctx.globalAlpha = previousAlpha;
+        }
+      }
+    }
+  };
+
   // Backgrounds of every cell paint before any glyph, so a symbol that renders wider
   // than its cell (emoji, bullets) keeps its spill past the cell edge visible instead
   // of being covered by the next cell's background. Progressive redraws may not have
@@ -207,6 +268,7 @@ export function createTerminalPainter(
     background: string,
     cell: IBufferCell,
     selection: SelectionPosition | undefined,
+    borders: TerminalPainterBorders | null,
   ): void => {
     setFillStyle(ctx, background);
     ctx.fillRect(0, row * LINE_HEIGHT, cols * CELL_WIDTH, LINE_HEIGHT);
@@ -248,6 +310,7 @@ export function createTerminalPainter(
         ctx.fillRect(x, row * LINE_HEIGHT, width * CELL_WIDTH, LINE_HEIGHT);
       }
     }
+    drawRowBorders(ctx, row, cols, borders, 'below');
     for (let col = 0; col < cols; col += 1) {
       const index = col + row * cols;
       const current = line?.getCell(col, cell);
@@ -289,6 +352,7 @@ export function createTerminalPainter(
         ctx.fillRect(x, (row + 1) * LINE_HEIGHT - 2, width * CELL_WIDTH, 1);
       }
     }
+    drawRowBorders(ctx, row, cols, borders, 'above');
   };
 
   return {
@@ -440,6 +504,14 @@ export function createTerminalPainter(
       if (cursorRow >= 0 && cursorRow < rows) {
         if (cursorChanged || progressive) dirtyRows[cursorRow] = 1;
       }
+      if (borderDirtyCount > 0) {
+        for (let row = 0; row < rows; row += 1) {
+          if (!borderDirtyRows[row]) continue;
+          borderDirtyRows[row] = 0;
+          borderDirtyCount -= 1;
+          dirtyRows[row] = 1;
+        }
+      }
       if (redrawCount > 0) {
         for (let row = 0; row < rows; row += 1) {
           if (!dirtyRows[row] || !redrawRows[row]) continue;
@@ -448,12 +520,13 @@ export function createTerminalPainter(
         }
       }
       let changed = full || progressive;
+      const borderProvider = options.borders?.() ?? null;
       ctx.setTransform(density, 0, 0, density, 0, 0);
       if (ctx.textBaseline !== 'top') ctx.textBaseline = 'top';
       if (ctx.strokeStyle !== '#ffffff') ctx.strokeStyle = '#ffffff';
       for (let row = 0; row < rows; row += 1) {
         if (!dirtyRows[row]) continue;
-        drawRow(ctx, row, cols, colorMode, background, cell, selection);
+        drawRow(ctx, row, cols, colorMode, background, cell, selection, borderProvider);
         changed = true;
       }
       if (redrawCount > 0) {
@@ -465,7 +538,7 @@ export function createTerminalPainter(
           redrawRows[row] = 0;
           redrawCount -= 1;
           dirtyRows[row] = 1;
-          drawRow(ctx, row, cols, colorMode, background, cell, selection);
+          drawRow(ctx, row, cols, colorMode, background, cell, selection, borderProvider);
           drew = true;
           changed = true;
         }
@@ -492,6 +565,14 @@ export function createTerminalPainter(
     },
     invalidate(): void {
       invalidated = true;
+    },
+    /** Marks viewport rows dirty so the next paint redraws them (border updates). */
+    invalidateRows(rows: number[]): void {
+      for (const row of rows) {
+        if (row < 0 || row >= cachedRows || borderDirtyRows[row]) continue;
+        borderDirtyRows[row] = 1;
+        borderDirtyCount += 1;
+      }
     },
     get damageStats(): TerminalDamageStats {
       return damageStats;

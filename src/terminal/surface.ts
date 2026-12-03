@@ -11,6 +11,7 @@ import type {
   TerminalSurface,
 } from '../contracts';
 import { diagnostics } from '../diagnostics';
+import { CELL_BORDER_FEATURES, createCellBorderState, resolveBorderColor } from './cell-borders';
 import {
   type PaneProcess,
   parsePaneProcess,
@@ -21,6 +22,7 @@ import {
 import { createLinkStatsRecorder } from './link-stats';
 import { createTerminalPainter, type TerminalDamageHint } from './painter';
 import {
+  createCellBorderSupportMessage,
   createFocusMessage,
   createInputMessage,
   createMouseMessage,
@@ -186,6 +188,8 @@ export function createTerminalSurface(
   let cwd: string | null = null;
   let cwdHost: string | null = null;
   let paneCreateAllowed: boolean | undefined;
+  let borderMarker: { line: number; dispose(): void } | undefined;
+  let borderMarkerLine = 0;
   const link = createLinkStatsRecorder();
   const listeners = new Set<() => void>();
   const notify = (): void => {
@@ -221,6 +225,34 @@ export function createTerminalSurface(
       notify();
     }
   };
+  // xterm evicts the oldest scrollback line once the buffer is full, and
+  // every remaining line moves up a buffer row; a marker on a scrollback
+  // line follows that shift, so its line-drop counts the eviction and the
+  // border keys trim to match. Only the normal buffer has scrollback.
+  const anchorBorderMarker = (): void => {
+    borderMarker?.dispose();
+    const normal = terminal.buffer.normal;
+    const target = normal.baseY > 0 ? normal.baseY - 1 : 0;
+    const marker = terminal.registerMarker?.(target - (normal.baseY + normal.cursorY));
+    if (!marker || typeof marker.line !== 'number') return;
+    borderMarker = marker;
+    borderMarkerLine = marker.line;
+  };
+  const syncBorderEviction = (): void => {
+    if (terminal.buffer.active.type !== 'normal') return;
+    const marker = borderMarker;
+    if (!marker) {
+      anchorBorderMarker();
+      return;
+    }
+    const line = marker.line;
+    if (typeof line !== 'number') return;
+    const evicted = borderMarkerLine - line;
+    if (evicted > 0) borders.trim(evicted);
+    borderMarkerLine = line;
+    if (line <= 0) anchorBorderMarker();
+  };
+
   const writeTerminal = (
     data: Uint8Array,
     token: number,
@@ -237,12 +269,21 @@ export function createTerminalSurface(
       if (parsingContext === context) parsingContext = null;
       // Damage describes the screen after these bytes, so it lands once xterm has parsed them.
       painter.noteOutput(token === generation && epoch === gridEpoch ? damage : null);
+      syncBorderEviction();
       queuePaint(() => token === generation);
     });
     if (parsingContext === context) parsingContext = null;
   };
+  const borders = createCellBorderState();
   const painter = createTerminalPainter(canvas, terminal, {
     audit: (globalThis as { __muxXRDamageAudit?: boolean }).__muxXRDamageAudit === true,
+    borders: () =>
+      borders.isEmpty
+        ? null
+        : {
+            get: (row, col) => borders.get(row, col, terminal.buffer.active.type === 'alternate'),
+            color: resolveBorderColor,
+          },
   });
   const paint = (emit = true): void => {
     if (renderQuality === 'hidden') return;
@@ -405,11 +446,17 @@ export function createTerminalSurface(
         terminal.resize(cols, rows);
         terminal.reset();
         painter.resetDamage();
+        borders.reset();
         invalidateSelection();
         const current = (): boolean => token === generation;
         if (connected.initialScreen?.length) writeTerminal(connected.initialScreen, token, false);
         else queuePaint(current);
         setStatus('connected');
+        // Capability report, not input: a read-only viewer still declares,
+        // and core 0.95 answers a post-connect declaration with a snapshot.
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(encodeClientMessage(createCellBorderSupportMessage(CELL_BORDER_FEATURES)));
+        }
         break;
       }
       case 'output': {
@@ -438,6 +485,11 @@ export function createTerminalSurface(
         // A reflow moves rows, so the previous chunk's seam rows no longer apply.
         painter.noteOutput(null);
         invalidateSelection();
+        borders.reset();
+        // Re-declare: core 0.95 answers a fresh declaration with a snapshot.
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(encodeClientMessage(createCellBorderSupportMessage(CELL_BORDER_FEATURES)));
+        }
         cancelPaint();
         queuePaint();
         break;
@@ -456,6 +508,25 @@ export function createTerminalSurface(
           // Compatibility with older servers that only exposed an aggregate flag.
           mouseTrackingDisabled = !msg.message.value.enabled;
           mouseTrackingFallback = msg.message.value.enabled ? 'vt200' : 'none';
+        }
+        break;
+      }
+      case 'cellBorders':
+      case 'cellBorderRows': {
+        const update = msg.message.value;
+        const snapshot = msg.message.case === 'cellBorders';
+        const affected = borders.apply(
+          update,
+          snapshot,
+          terminal.buffer.normal.baseY,
+          terminal.buffer.active.baseY,
+          terminal.buffer.active.type === 'alternate',
+          rows,
+          cols,
+        );
+        if (affected.length > 0 && renderQuality !== 'hidden') {
+          painter.invalidateRows(affected);
+          queuePaint();
         }
         break;
       }
@@ -782,6 +853,7 @@ export function createTerminalSurface(
       parsingContext = null;
       bellPending = false;
       bellSubscription?.dispose();
+      borderMarker?.dispose();
       selectionMarker?.dispose();
       selectionMarker = undefined;
       selectionAnchor = null;

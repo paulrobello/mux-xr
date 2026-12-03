@@ -2,6 +2,7 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import * as pako from 'pako';
 import type { TerminalMouseInput } from '../contracts';
 import {
+  CellBorderSupportSchema,
   type ClientMessage,
   ClientMessageSchema,
   ClientResizeSchema,
@@ -157,5 +158,15 @@ export function createPingMessage(): ClientMessage {
 export function createRefreshMessage(): ClientMessage {
   return create(ClientMessageSchema, {
     message: { case: 'refresh', value: create(RequestRefreshSchema, {}) },
+  });
+}
+
+/** Declares the cell-border features this viewer can draw; an empty string withdraws. */
+export function createCellBorderSupportMessage(features: string): ClientMessage {
+  return create(ClientMessageSchema, {
+    message: {
+      case: 'cellBorderSupport',
+      value: create(CellBorderSupportSchema, { features }),
+    },
   });
 }
