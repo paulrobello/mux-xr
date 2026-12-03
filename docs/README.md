@@ -4,13 +4,13 @@ This folder holds the guides for running, using and testing Mux XR. Start with t
 
 ## Guides
 
-| Guide                                 | Read it to                                                                                                |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| [Workspace guide](WORKSPACE.md)       | Use panes, terminal and hand controls, widgets, pictures, saved commands and worlds                       |
-| [Host setup](HOST-SETUP.md)           | Serve the app, run the optional macOS host service, look up its flags and routes, and fix common problems |
-| [Testing](TESTING.md)                 | Run the local gates, the browser and streamer checks, and know what each one proves                       |
-| [Architecture](ARCHITECTURE.md)       | Find which module owns what, and how data moves between the browser, the streamer and the host service    |
-| [Pane bell indicators](pane-bells.md) | Understand how a bell reaches a pane and the bell feed                                                    |
+| Guide                                 | Read it to                                                                                                     |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [Workspace guide](WORKSPACE.md)       | Use panes, terminal and hand controls, window panels and layouts, widgets, pictures, saved commands and worlds |
+| [Host setup](HOST-SETUP.md)           | Serve the app, run the optional macOS host service, look up its flags and routes, and fix common problems      |
+| [Testing](TESTING.md)                 | Run the local gates, the browser and streamer checks, and know what each one proves                            |
+| [Architecture](ARCHITECTURE.md)       | Find which module owns what, and how data moves between the browser, the streamer and the host service         |
+| [Pane bell indicators](pane-bells.md) | Understand how a bell reaches a pane and the bell feed                                                         |
 
 ## Records
 

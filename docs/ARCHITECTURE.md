@@ -1,6 +1,17 @@
 # Mux XR architecture
 
-Mux XR is a browser client for par-mux. The browser owns presentation, input selection, and device-local state. The par-mux daemon owns sessions, panes, shell processes, and PTY grids. The mux-enabled par-term-streamer bridges the browser and daemon. An optional macOS companion serves local features such as dictation and clipboard pairing.
+Mux XR is a browser client for par-mux. The browser owns presentation, input selection, and device-local state. The par-mux daemon owns sessions, panes, shell processes, and pseudoterminal (PTY) grids. The mux-enabled par-term-streamer bridges the browser and daemon. An optional macOS companion serves local features such as dictation and clipboard pairing.
+
+## Table of contents
+
+- [System boundaries](#system-boundaries)
+- [Workspace and presentation](#workspace-and-presentation)
+- [Streamer and terminal lifecycle](#streamer-and-terminal-lifecycle)
+- [Terminal rendering](#terminal-rendering)
+- [Persistence and updates](#persistence-and-updates)
+- [Optional host service](#optional-host-service)
+
+## System boundaries
 
 ```mermaid
 flowchart LR
@@ -8,9 +19,14 @@ flowchart LR
     XR["Three.js preview and WebXR scene"] <--> App
     App <--> Local["Browser storage"]
     App <-->|"Hierarchy and agent roster"| Core["par-term-streamer"]
-    App <-->|"Viewer stream per attached pane"| Core
-    App <-->|"HTTPS and WSS host features"| Host["Optional macOS host service"]
+    App --> Surfaces["Terminal surfaces"]
+    XR -->|"Whole-window panels"| Surfaces
+    Surfaces <-->|"Viewer stream per live surface"| Core
+    App <-->|"HTTPS and secure WebSocket host features"| Host["Optional macOS host service"]
     Core <--> Mux["par-mux daemon and PTYs"]
+
+    class App primary
+    classDef primary fill:#e65100,stroke:#ff9800,stroke-width:3px,color:#ffffff
 ```
 
 ## Workspace and presentation
@@ -18,10 +34,13 @@ flowchart LR
 [main.ts](../src/main.ts) mounts [createApp](../src/app.ts), which wires up the presenters, the streamer endpoint and the active input target. The [pane controller](../src/workspace/pane-controller.ts) owns the hierarchy snapshot and the map of attached terminal surfaces. The [shared contracts](../src/contracts.ts) define workspace actions and terminal surfaces. Selecting a pane attaches its surface on demand, updates the active target, and synchronizes both presenters.
 
 - [Browser UI](../src/ui/index.ts) renders the hierarchy, settings, and input drawer. [Desktop panels](../src/desktop/panels.ts) display flat terminal canvases. The 3D preview adds spatial interaction while keeping input in the browser drawer.
-- [XR entry](../src/xr/entry.ts) coordinates session startup and browser activation. The [Three.js scene](../src/xr/scene.ts) owns the workspace composition, rendering, and session cleanup. The stateful controller modules under [src/xr/controllers/](../src/xr/controllers) own arming, clipboard pairing, hierarchy touch, hand input and grabs, terminal panel registration, named layout save and restore, and XR session input routing; the scene wires them through [SceneContext](../src/xr/scene-context.ts) deps and disposes them in reverse creation order. The [named layout store](../src/stores/named-layouts-store.ts) persists per-server layouts headset-locally. The [shared contracts](../src/contracts.ts) split a terminal surface into view, input, selection and diagnostics facets. VR uses an immersive VR session. Full passthrough and Desk Window use immersive AR. Desk Window requires alpha blending and reveals passthrough within its frame.
+- [XR entry](../src/xr/entry.ts) coordinates session startup and browser activation. The [Three.js scene](../src/xr/scene.ts) owns workspace composition, rendering, and cleanup. It injects dependencies into the stateful [XR controllers](../src/xr/controllers) for arming, clipboard pairing, hierarchy touch, hand input, terminal panel registration, named layouts, and session input routing. [SceneContext](../src/xr/scene-context.ts) is the interface between the scene and its input panel modules. Virtual reality (VR) uses an immersive VR session. Full passthrough and Desk Window use immersive augmented reality (AR). Desk Window requires alpha blending and reveals passthrough within its frame.
+- The [terminal panel controller](../src/xr/controllers/terminal-panels.ts) registers individual spatial panels and advances their entrance fades. The scene also ticks the [panel motion registry](../src/xr/controllers/panel-motion.ts), which owns transform tweens such as [named layout restores](../src/xr/controllers/named-layouts.ts). The [named layout store](../src/stores/named-layouts-store.ts) saves layouts per server in browser storage.
 - [Keyboard routing](../src/keyboard-router.ts) and [quick commands](../src/quick-commands.ts) use the same target selection as the UI. [Dictation](../src/speech-input.ts) captures the target when recording starts and requires explicit insertion of the reviewed transcript. Changing the target clears keyboard modifiers and cancels pane-bound dictation. Gaze-based keyboard targeting is opt-in and independent of gaze-based rendering.
 
-The private [XR Workspace package](../packages/xr-workspace/README.md) owns reusable environments, tracked hand visuals, spatial menus, clock, timer, sticky note, picture, and performance widgets, and both 3D keyboard styles. Mux XR imports it through its public entry, `@par/xr-workspace`, and the `keyboard-types`, `weather` and `stage-assets` subpaths, and adapts these components to its session, input targets, and device settings.
+The [XR hierarchy navigator](../src/xr/hierarchy-navigator.ts) can open a split window as one grabbable panel when the daemon supplies pane geometry. [Window layout](../src/xr/window-layout.ts) maps pane cell offsets and grid sizes to panel rectangles. The [composite panel controller](../src/xr/controllers/composite-window-panels.ts) reuses surfaces from already-open individual panels and creates its own viewer surfaces for other panes. Selecting a subpane routes spatial keyboard input to its surface. Closing a composite disposes its own viewer surfaces, not the shared ones.
+
+The private [XR Workspace package](../packages/xr-workspace/README.md) owns reusable environments, tracked hand visuals, spatial menus, clock, timer, sticky note, picture, and performance widgets, and both 3D keyboard styles. Mux XR adapts these components to its session, input targets, and device settings. The app imports the public `@par/xr-workspace` entry and the `keyboard-types`, `weather`, `hangar-deck-layout`, and `environments/*` subpaths. The package's [`stage-assets`](../packages/xr-workspace/stage-assets.ts) export is build-time tooling, not a browser import.
 
 ## Streamer and terminal lifecycle
 
@@ -35,7 +54,7 @@ The surface rejects input when disconnected and reconnects after transient loss 
 
 ## Terminal rendering
 
-The [canvas painter](../src/terminal/painter.ts) compares visible cells and repaints changed rows, including cursor damage. Desktop shows this canvas directly. The standard spatial renderer maps it onto a flat or curved mesh. The [texture updater](../src/xr/terminal-texture.ts) uses changed strips for eligible updates and falls back to a full upload when needed.
+The [canvas painter](../src/terminal/painter.ts) compares visible cells and repaints changed rows, including cursor damage. When the streamer sends cell-border snapshots or row updates, the terminal surface applies them to its [border state](../src/terminal/cell-borders.ts) and invalidates the affected rows. The painter draws the borders into the same canvas as the terminal text. Desktop shows this canvas directly. The standard spatial renderer maps it onto a flat or curved mesh. The [texture updater](../src/xr/terminal-texture.ts) uses changed strips for eligible updates and falls back to a full upload when needed.
 
 After the pane settles in immersive VR Focus, the [Focus renderer](../src/xr/focus-quad-layer.ts) uses one native WebXR quad or cylinder layer, selected by the effective warp. The projection layer opens a transparent region over the terminal grid while drawing the frame, scroll strips, and foreground scene geometry. Focus keeps the source canvas at full raster quality. The renderer uploads it to an owned GPU texture when its revision or staging dimensions change, then copies the complete image into the compositor's current buffer every XR frame. This handles rotating or reused buffer handles. If the layer is unavailable, the terminal mesh draws the grid. Desktop preview, passthrough, and other panes use mesh rendering.
 
