@@ -4,8 +4,48 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#080c12" />
+    <meta name="color-scheme" content="dark" />
     <meta name="description" content="A local spatial workspace for par-mux terminals." />
+    <meta name="robots" content="noindex" />
     <title>Mux XR</title>
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-96x96.png" type="image/png" sizes="96x96" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Mux XR" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!--
+      Link-preview art for a LAN-deployed app: no fixed absolute host exists
+      (the deployment URL is per-install), so the image references stay
+      relative and in-reach of bookmark bars, the Quest Browser library and
+      any same-origin previewer. External scrapers cannot reach a LAN host
+      either way.
+    -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Mux XR" />
+    <meta property="og:title" content="Mux XR — spatial terminal workspace" />
+    <meta
+      property="og:description"
+      content="Your par-mux terminals as panes on a 3D desk you can walk around in mixed reality."
+    />
+    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="The Mux XR workspace: terminal panes arranged in a 3D scene with the input drawer below."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Mux XR — spatial terminal workspace" />
+    <meta
+      name="twitter:description"
+      content="Your par-mux terminals as panes on a 3D desk you can walk around in mixed reality."
+    />
+    <meta name="twitter:image" content="/og-image.png" />
   </head>
   <body>
     <main id="app"></main>
