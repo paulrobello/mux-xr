@@ -148,6 +148,31 @@ const hit = room.raycast(ray, { maxDistance: 5, kinds: ['wall', 'table'] });
 - `floorY()` returns the lowest tracked `floor` plane, else the lowest upward-facing horizontal plane. `raycast(ray, options?, target?)` returns the nearest tracked hit `{ point, normal, distance, surface }` with the normal facing the ray origin; meshes use a lazily built triangle grid. Without `target` the hit object is reused.
 - `surfacesOfKind(kind, target?)`, `onChange(cb)` (reports `{ added, updated, removed }` with reused arrays) and `dispose()` (a material you passed in is not disposed). `update` and `raycast` do not allocate once the room is stable.
 
+### Tabletop arena surfaces (`0.5.0`)
+
+```ts
+const arena = extractArenaSurface(surface, room.floorY());
+const virtualArena = createVirtualArenaSurface(1.4, 1.0, 0.82, origin, yawRadians);
+```
+
+- `extractArenaSurface(surface, floorY, options?)` turns a tracked horizontal `RoomSurface` (plane polygon or mesh XZ hull) into an `ArenaSurfaceSpec` with normalized width/depth bounds (`minWidth: 0.65`, `minDepth: 0.55`, `maxWidth: 2.4`, `maxDepth: 2.4`), elevated classification (`elevationAboveFloor > 0.25 m`), and outward-pointing `climbEdges` for both convex and non-convex polygons. Floors return `elevated: false` and `climbEdges: []`; walls and undersized shelves return `null`.
+- `createVirtualArenaSurface(width, depth, elevationMeters, worldOrigin, yawRadians)` constructs a matching synthetic tabletop arena for VR or fallback MR play.
+
+### Hand gestures and throw velocity (`0.5.0`)
+
+```ts
+const gestures = createHandGestureRecognizer();
+const snap = gestures.updateFromHand(hand, frame, referenceSpace, 'right');
+const ctrlSnap = gestures.updateFromController(source, frame, referenceSpace, 'right');
+
+const velocity = createVelocityTracker();
+velocity.push(snap.wristPosition, snap.wristQuaternion, timeSeconds);
+const throwVel = velocity.releaseVelocity();
+```
+
+- `createHandGestureRecognizer(options?)` classifies `pinch` and `fist` with hysteresis, `pistolPoseActive` + index `triggerCurl`, `openPalmUp`, and `thumbIndexSpanActive` (`thumbTip`, `indexTip`, `thumbIndexSpanMeters`) using batched `XRFrame.fillPoses` with `getJointPose` fallback and zero per-frame heap allocations. `updateFromController(...)` emits the exact same `HandGestureSnapshot` shape for Touch controllers.
+- `createVelocityTracker(options?)` maintains a fixed ring buffer of linear and shortest-arc angular velocities with zero allocations in `push()`, `current()`, and `releaseVelocity()`, rejecting duplicate timestamps and teleport spikes (`> 25 m/s`) while dropping final release-open deceleration frames.
+
 ### Depth occlusion
 
 ```ts

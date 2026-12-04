@@ -108,6 +108,13 @@ export {
   type HandContactProbe,
   type HandContactSample,
 } from './hand-contact';
+export {
+  createHandGestureRecognizer,
+  type Handedness,
+  type HandGestureOptions,
+  type HandGestureRecognizer,
+  type HandGestureSnapshot,
+} from './hand-gestures';
 export { type HandInputResult, type HandInputState, updateHandInput } from './hand-input';
 export { createHandMenuGesture, type HandMenuGesture } from './hand-menu-gesture';
 export {
@@ -300,7 +307,20 @@ export {
   type StickyNoteOptions,
   stickyNotePages,
 } from './sticky-note';
+export {
+  type ArenaClimbEdge,
+  type ArenaSurfaceSpec,
+  createVirtualArenaSurface,
+  type ExtractArenaOptions,
+  extractArenaSurface,
+} from './surface-arena';
 export { CachedTextBatch } from './text-batch';
+export {
+  createVelocityTracker,
+  type VelocitySample,
+  type VelocityTracker,
+  type VelocityTrackerOptions,
+} from './throw-velocity';
 export {
   type ClockState,
   COUNTDOWN_PRESET_MINUTES,
