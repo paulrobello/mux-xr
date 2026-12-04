@@ -1,6 +1,6 @@
 {
   "name": "@par/xr-workspace",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "type": "module",
   "exports": {
@@ -15,9 +15,7 @@
     "xr-workspace-assets": "./stage-assets.ts"
   },
   "peerDependencies": {
-    "three": "0.187.0"
-  },
-  "dependencies": {
+    "three": "0.187.0",
     "troika-three-text": "0.54.0"
   },
   "sideEffects": [
