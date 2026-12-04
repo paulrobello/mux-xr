@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { disposeObjectTree } from '../dispose';
+import { seededRandom, smoothstep } from './procedural';
 import { createStarSpriteTexture } from './star-sprite';
 
 export interface DesertNightEnvironment {
@@ -6,6 +8,8 @@ export interface DesertNightEnvironment {
   update: (deltaSeconds: number) => void;
   dispose: () => void;
   floorY: number;
+  /** The desert has no accent, so this is a no-op. */
+  setAccent: (accent: THREE.Color | null) => void;
 }
 
 export const DESERT_NIGHT_FLOOR_Y = 0.035;
@@ -43,14 +47,6 @@ const FOOTHILLS = new THREE.Color(0x131315);
 const PLATEAU_SAND = new THREE.Color(0x2e2925);
 const PLATEAU_RIM = new THREE.Color(0x1f2028);
 
-function seededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x1_0000_0000;
-  };
-}
-
 function periodicNoise(samples: number[], t: number): number {
   const count = samples.length;
   const scaled = (((t % 1) + 1) % 1) * count;
@@ -65,11 +61,6 @@ function noiseTable(random: () => number, count: number): number[] {
 }
 
 const PANE_SECTOR_ANGLE = Math.PI * 1.5;
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
 
 function angularDistance(a: number, b: number): number {
   const difference = Math.abs(
@@ -482,19 +473,6 @@ export function createDesertNightEnvironment(): DesertNightEnvironment {
   const root = new THREE.Group();
   root.name = 'desert-night-environment';
   root.add(createSkyDome(), createStars(), createMoon(), createTerrainRing(), createPlateau());
-  const geometries = new Set<THREE.BufferGeometry>();
-  const materials = new Set<THREE.Material>();
-  const textures = new Set<THREE.Texture>();
-  root.traverse((object) => {
-    if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Points)) return;
-    geometries.add(object.geometry);
-    for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-      materials.add(material);
-      for (const value of Object.values(material)) {
-        if (value instanceof THREE.Texture) textures.add(value);
-      }
-    }
-  });
   let disposed = false;
   const update = (deltaSeconds: number): void => {
     if (disposed || !Number.isFinite(deltaSeconds) || deltaSeconds <= 0) return;
@@ -502,13 +480,9 @@ export function createDesertNightEnvironment(): DesertNightEnvironment {
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
-    for (const geometry of geometries) geometry.dispose();
-    for (const texture of textures) texture.dispose();
-    for (const material of materials) material.dispose();
-    geometries.clear();
-    textures.clear();
-    materials.clear();
+    disposeObjectTree(root);
     root.removeFromParent();
   };
-  return { root, update, dispose, floorY: DESERT_NIGHT_FLOOR_Y };
+  const setAccent = (_accent: THREE.Color | null): void => undefined;
+  return { root, update, dispose, setAccent, floorY: DESERT_NIGHT_FLOOR_Y };
 }

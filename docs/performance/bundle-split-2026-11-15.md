@@ -4,7 +4,7 @@ This note records the production bundle before and after splitting vendor code i
 
 ## What changed
 
-- Each procedural environment loads through `ENVIRONMENT_LOADERS` in `packages/xr-workspace/src/environment.ts`. The environment controller keeps the current world mounted until the next one has loaded, drops a load that a later selection superseded, and keeps the current world with a HUD notice when a chunk fails to load.
+- Each procedural environment loads through `ENVIRONMENT_LOADERS` in `packages/xr-workspace/src/environments/loaders.ts` (re-exported from `environment.ts`). The environment controller keeps the current world mounted until the next one has loaded, drops a load that a later selection superseded, and keeps the current world with a HUD notice when a chunk fails to load.
 - `packages/xr-workspace/package.json` declares `sideEffects: ["./src/labels.ts"]`. Without it the bundler kept every environment module in the entry, because each has top-level `new THREE.Color(...)` calls it could not prove side-effect free. `labels.ts` is the one module that must stay: it calls `configureTextBuilder` at load.
 - `ENVIRONMENT_FACTORIES` (eager) moved to `packages/xr-workspace/src/environment-factories.ts`, so the package still exports it for consumers that want every world at once.
 - `vite.config.ts` splits `three`, `@xterm/xterm` and `troika-three-text` (with its two dependencies) into `vendor-three`, `vendor-xterm` and `vendor-troika` through `build.rolldownOptions.output.codeSplitting.groups`. Vite 8 uses Rolldown, where `manualChunks` is deprecated.

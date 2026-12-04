@@ -14,6 +14,14 @@ export {
   tintToLuminance,
   type WorkspaceColors,
 } from './accent-colors';
+export {
+  type AnchorAttachOptions,
+  type AnchorHandle,
+  type AnchorStorage,
+  type Anchors,
+  type AnchorsOptions,
+  createAnchors,
+} from './anchors';
 export { installBatchedHandPoses } from './batched-hand-poses';
 export {
   type CartoonHand,
@@ -22,7 +30,7 @@ export {
   type HandSurfaceTheme,
   type HandTheme,
 } from './cartoon-hand';
-export { type ClockKind, createClockWidget } from './clock-widget';
+export { type ClockKind, type ClockWidgetOptions, createClockWidget } from './clock-widget';
 export { controlIdOf, findControl, setControlId } from './control-ids';
 export {
   type CurvedSurfaceOptions,
@@ -33,6 +41,15 @@ export {
   MAX_SURFACE_CURVATURE_RADIANS,
   validateSpan,
 } from './curved-surface';
+export {
+  createDepthOcclusion,
+  type DepthOcclusion,
+  type DepthOcclusionMode,
+  type DepthOcclusionOptions,
+  type DepthSource,
+  patchDepthOcclusionShader,
+} from './depth-occlusion';
+export { disposeObjectTree } from './dispose';
 export {
   ARM_PULSE_OFF,
   type ArmNearFade,
@@ -81,6 +98,8 @@ export {
   dimHandColor,
   HAND_BRIGHTNESS,
   HAND_COLOR_PRESETS,
+  HAND_FLASH_BOOST,
+  handFlashIntensity,
   validateHandColor,
 } from './hand-colors';
 export {
@@ -91,6 +110,21 @@ export {
 } from './hand-contact';
 export { type HandInputResult, type HandInputState, updateHandInput } from './hand-input';
 export { createHandMenuGesture, type HandMenuGesture } from './hand-menu-gesture';
+export {
+  createHaptics,
+  HAPTIC_PRESETS,
+  type HapticPreset,
+  type Haptics,
+  type HapticsOptions,
+  type HapticTarget,
+} from './haptics';
+export {
+  createHitTest,
+  type HitTest,
+  type HitTestHit,
+  type HitTestOptions,
+  type HitTestTarget,
+} from './hit-test';
 export {
   createModifierState,
   keyboardDimensions,
@@ -139,6 +173,7 @@ export {
   type LabelFonts,
   liveScalableLabels,
   type ScalableLabelOptions,
+  setScalableLabelColor,
   updateScalableLabel,
   waitForLabelSync,
 } from './labels';
@@ -224,6 +259,18 @@ export {
   wedgeIndexFromStick,
 } from './radial-stick-navigation';
 export { ON_TOP_LAYER } from './render-layers';
+export {
+  classifySemanticLabel,
+  createRoomScan,
+  inferPlaneKind,
+  type RoomHit,
+  type RoomRaycastOptions,
+  type RoomScan,
+  type RoomScanOptions,
+  type RoomSurface,
+  type RoomSurfaceChange,
+  type SurfaceKind,
+} from './room-scan';
 export { createSpaceBackground, type SpaceBackground } from './space-background';
 export {
   addKeyboardKeys,
@@ -278,7 +325,12 @@ export {
   toggleMode,
   toggleRun,
 } from './timer-state';
-export { createTimerWidget, TIMER_HEIGHT, TIMER_WIDTH } from './timer-widget';
+export {
+  createTimerWidget,
+  TIMER_HEIGHT,
+  TIMER_WIDTH,
+  type TimerWidgetOptions,
+} from './timer-widget';
 export {
   applyUIEnvironment,
   createUIEnvironment,
@@ -318,7 +370,13 @@ export {
   weatherIconKind,
   weatherView,
 } from './weather-widget';
-export { disposeOwned, type SpatialWidget } from './widget';
+export {
+  disposeOwned,
+  isWidgetCloseControl,
+  markWidgetClose,
+  type SpatialWidget,
+  WIDGET_CLOSE_CONTROL,
+} from './widget';
 export {
   createWristMenuWatch,
   WRIST_WATCH_EXTENT,
@@ -328,9 +386,11 @@ export {
 } from './wrist-menu-watch';
 export { createXrRadialMenu } from './xr-radial-menu';
 export {
+  createArSession,
   createXrSession,
   FOVEATION_LEVELS,
   type FoveationLevel,
+  nearestFrameRate,
   type XrSession,
   type XrSessionOptions,
 } from './xr-session';

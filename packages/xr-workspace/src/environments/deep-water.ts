@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tintToLuminance } from '../accent-colors';
+import { disposeObjectTree } from '../dispose';
+import { bakeShade, mergeOwned, seededRandom } from './procedural';
 
 export interface DeepWaterEnvironment {
   root: THREE.Group;
   update: (deltaSeconds: number) => void;
   dispose: () => void;
   floorY: number;
+  /** Retints the accent in place; null restores the authored color. */
+  setAccent: (accent: THREE.Color | null) => void;
 }
 
 const FLOOR_Y = 0.035;
@@ -19,14 +22,6 @@ const MAX_DELTA = 0.25;
 // The shader only uses integer multiples of TAU / CAUSTIC_PERIOD, so wrapping here is seamless
 // and keeps the time uniform small enough for mediump.
 export const CAUSTIC_PERIOD = 120;
-
-function seededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x1_0000_0000;
-  };
-}
 
 function createPlateTexture(): THREE.DataTexture {
   const size = PLATE_TEXTURE_SIZE;
@@ -205,32 +200,12 @@ function azimuthPosition(degrees: number, radius: number): THREE.Vector2 {
   return new THREE.Vector2(Math.sin(angle) * radius, -Math.cos(angle) * radius);
 }
 
-function bakeShade(geometry: THREE.BufferGeometry, base: THREE.Color): THREE.BufferGeometry {
-  const prepared = geometry.index ? geometry.toNonIndexed() : geometry;
-  if (prepared !== geometry) geometry.dispose();
-  prepared.deleteAttribute('uv');
-  const position = prepared.getAttribute('position');
-  const normal = prepared.getAttribute('normal');
-  const colors = new Float32Array(position.count * 3);
-  for (let index = 0; index < position.count; index += 1) {
-    const height = THREE.MathUtils.clamp(position.getY(index) / CEILING_Y, 0, 1.2);
-    const facing =
-      0.62 + 0.38 * Math.max(0, normal.getY(index)) + 0.12 * Math.abs(normal.getX(index));
-    const shade = (0.55 + 0.45 * height) * facing;
-    colors[index * 3] = base.r * shade;
-    colors[index * 3 + 1] = base.g * shade;
-    colors[index * 3 + 2] = base.b * shade;
-  }
-  prepared.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return prepared;
-}
-
-function mergeOwned(parts: THREE.BufferGeometry[], name: string): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts, false);
-  for (const part of parts) part.dispose();
-  if (!merged) throw new Error(`Unable to merge ${name}`);
-  merged.computeBoundingSphere();
-  return merged;
+function shadeStructure(geometry: THREE.BufferGeometry, base: THREE.Color): THREE.BufferGeometry {
+  return bakeShade(geometry, base, (normal, position) => {
+    const height = THREE.MathUtils.clamp(position.y / CEILING_Y, 0, 1.2);
+    const facing = 0.62 + 0.38 * Math.max(0, normal.y) + 0.12 * Math.abs(normal.x);
+    return (0.55 + 0.45 * height) * facing;
+  });
 }
 
 function createStructure(): THREE.Mesh {
@@ -239,17 +214,17 @@ function createStructure(): THREE.Mesh {
   const rim = new THREE.TorusGeometry(DECK_RADIUS - 0.2, 0.07, 6, 72);
   rim.rotateX(Math.PI / 2);
   rim.translate(0, FLOOR_Y + 0.05, 0);
-  parts.push(bakeShade(rim, base));
+  parts.push(shadeStructure(rim, base));
   const crown = new THREE.TorusGeometry(DECK_RADIUS, 0.11, 6, 72);
   crown.rotateX(Math.PI / 2);
   crown.translate(0, CEILING_Y, 0);
-  parts.push(bakeShade(crown, base));
+  parts.push(shadeStructure(crown, base));
   for (const azimuth of PILLAR_AZIMUTHS) {
     const at = azimuthPosition(azimuth, DECK_RADIUS);
     const pillar = new THREE.BoxGeometry(0.24, CEILING_Y, 0.3, 1, 4, 1);
     pillar.rotateY(THREE.MathUtils.degToRad(-azimuth));
     pillar.translate(at.x, CEILING_Y / 2, at.y);
-    parts.push(bakeShade(pillar, base));
+    parts.push(shadeStructure(pillar, base));
   }
   for (let beam = 0; beam < 6; beam += 1) {
     const azimuth = 30 + beam * 60;
@@ -257,11 +232,11 @@ function createStructure(): THREE.Mesh {
     const rib = new THREE.BoxGeometry(0.14, 0.16, DECK_RADIUS);
     rib.rotateY(THREE.MathUtils.degToRad(-azimuth));
     rib.translate(mid.x, CEILING_Y + 0.32, mid.y);
-    parts.push(bakeShade(rib, base));
+    parts.push(shadeStructure(rib, base));
   }
   const hub = new THREE.CylinderGeometry(0.7, 0.9, 0.3, 24, 1);
   hub.translate(0, CEILING_Y + 0.4, 0);
-  parts.push(bakeShade(hub, base));
+  parts.push(shadeStructure(hub, base));
   const structure = new THREE.Mesh(
     mergeOwned(parts, 'structure'),
     new THREE.MeshBasicMaterial({
@@ -277,7 +252,9 @@ function createStructure(): THREE.Mesh {
 
 const ACCENT_INLAY = 0x2a3e47;
 
-function createAccents(accent: THREE.Color | null): THREE.Mesh {
+function createAccents(
+  accent: THREE.Color | null,
+): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   const parts: THREE.BufferGeometry[] = [];
   // The inlay runs only from azimuth 60° to 300°, leaving the front pane field clear. After
   // rotateX the arc starts at azimuth 90°, so rotateY(30°) moves its start to 60°.
@@ -329,7 +306,8 @@ export function createDeepWaterEnvironment(
   root.name = 'deep-water-environment';
   const plates = createPlateTexture();
   const floor = createFloor(plates);
-  root.add(createWater(), floor, createStructure(), createAccents(accent));
+  const accents = createAccents(accent);
+  root.add(createWater(), floor, createStructure(), accents);
   const waveA = floor.material.uniforms.uWaveA.value as THREE.Vector2;
   const waveB = floor.material.uniforms.uWaveB.value as THREE.Vector2;
   floor.userData.causticTime = 0;
@@ -346,27 +324,11 @@ export function createDeepWaterEnvironment(
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
-    const geometries = new Set<THREE.BufferGeometry>();
-    const materials = new Set<THREE.Material>();
-    const textures = new Set<THREE.Texture>([plates]);
-    root.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return;
-      geometries.add(object.geometry);
-      for (const material of Array.isArray(object.material) ? object.material : [object.material])
-        materials.add(material);
-    });
-    for (const material of materials) {
-      for (const value of Object.values(material))
-        if (value instanceof THREE.Texture) textures.add(value);
-      if (material instanceof THREE.ShaderMaterial) {
-        for (const uniform of Object.values(material.uniforms))
-          if (uniform.value instanceof THREE.Texture) textures.add(uniform.value);
-      }
-    }
-    for (const geometry of geometries) geometry.dispose();
-    for (const texture of textures) texture.dispose();
-    for (const material of materials) material.dispose();
+    disposeObjectTree(root, [plates]);
     root.removeFromParent();
   };
-  return { root, update, dispose, floorY: FLOOR_Y };
+  const setAccent = (next: THREE.Color | null): void => {
+    tintToLuminance(accents.material.color, new THREE.Color(ACCENT_INLAY), next);
+  };
+  return { root, update, dispose, setAccent, floorY: FLOOR_Y };
 }

@@ -176,6 +176,71 @@ describe('elastic arm', () => {
   });
 });
 
+describe('elastic arm shader patches', () => {
+  const compileAll = (material: THREE.MeshStandardMaterial) => {
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: '#include <common>\nvoid main(){\n#include <begin_vertex>\n}',
+      fragmentShader:
+        '#include <common>\nvoid main(){\n#include <opaque_fragment>\n#include <emissivemap_fragment>\n}',
+    } as unknown as Parameters<NonNullable<typeof material.onBeforeCompile>>[0];
+    material.onBeforeCompile(shader, {} as never);
+    return shader;
+  };
+  const count = (text: string, part: string): number => text.split(part).length - 1;
+
+  it('declares the pulse once however often it is applied', () => {
+    const material = new THREE.MeshStandardMaterial();
+    applyArmPulse(material);
+    applyArmPulse(material);
+    applyArmPulse(material);
+    const shader = compileAll(material);
+    expect(count(shader.vertexShader, 'attribute float aArmT;')).toBe(1);
+    expect(count(shader.fragmentShader, 'uniform vec3 uArmPulse;')).toBe(1);
+    expect(count(material.customProgramCacheKey(), 'arm-pulse')).toBe(1);
+  });
+
+  it('keeps the pulse when the near fade is applied or cleared afterwards', () => {
+    const material = new THREE.MeshStandardMaterial();
+    applyArmPulse(material);
+    applyArmNearFade(material, [0.2, 0.4]);
+    let shader = compileAll(material);
+    expect(shader.fragmentShader).toContain('uniform vec3 uArmPulse;');
+    expect(shader.fragmentShader).toContain('smoothstep(0.200, 0.400');
+    expect(material.customProgramCacheKey()).toContain('arm-pulse');
+    applyArmNearFade(material, [0.1, 0.3]);
+    shader = compileAll(material);
+    expect(count(shader.fragmentShader, 'smoothstep(')).toBe(1);
+    applyArmNearFade(material, false);
+    shader = compileAll(material);
+    expect(shader.fragmentShader).toContain('uniform vec3 uArmPulse;');
+    expect(shader.fragmentShader).not.toContain('smoothstep(');
+  });
+
+  it('runs a hook the material already had first', () => {
+    const material = new THREE.MeshStandardMaterial();
+    const calls: string[] = [];
+    material.onBeforeCompile = () => {
+      calls.push('base');
+    };
+    applyArmNearFade(material, [0.2, 0.4]);
+    applyArmPulse(material);
+    compileAll(material);
+    expect(calls).toEqual(['base']);
+  });
+});
+
+describe('elastic arm culling', () => {
+  it('is never frustum culled and does not recompute its bounds per update', () => {
+    const arm = createElasticArm(new THREE.MeshBasicMaterial());
+    const bounds = vi.spyOn(arm.mesh.geometry, 'computeBoundingSphere');
+    arm.update(new THREE.Vector3(), new THREE.Vector3(0, 0, 1), 1 / 60);
+    expect(arm.mesh.frustumCulled).toBe(false);
+    expect(bounds).not.toHaveBeenCalled();
+    arm.dispose();
+  });
+});
+
 describe('elastic arm pulse', () => {
   it('tags every vertex with its position along the arm', () => {
     const arm = createElasticArm(new THREE.MeshBasicMaterial());

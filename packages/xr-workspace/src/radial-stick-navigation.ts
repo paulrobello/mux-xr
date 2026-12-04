@@ -32,7 +32,7 @@ export interface StickRadialNavigationOptions<Action extends string, Controller>
  * activation, warp, session end, dispose) ends navigation ownership without a host reset.
  */
 export interface StickRadialNavigation<Action extends string, Controller> {
-  /** Feed one frame of stick input for the navigating hand. */
+  /** Feed one frame of stick input for a controller; each has its own click latch and only the owner steers. */
   update(controller: Controller, input: StickInput): void;
   /** Whether a stick opened the menu. A non-null choice takes priority over ray hover. */
   readonly active: boolean;
@@ -77,15 +77,15 @@ export function createStickRadialNavigation<Action extends string, Controller>(
   const { menu, items, deadZone = 0.35, isBusy, onOpen, onClose } = options;
   let owner: Controller | null = null;
   let choice: Action | null = null;
-  let latched = false;
+  const latched = new Set<Controller>();
   const navigation: StickRadialNavigation<Action, Controller> = {
     update(controller, input) {
       if (owner && !menu.isOpen) {
         owner = null;
         choice = null;
       }
-      if (input.pressed && !latched) {
-        latched = true;
+      if (input.pressed && !latched.has(controller)) {
+        latched.add(controller);
         if (menu.isOpen) {
           onClose();
           owner = null;
@@ -98,9 +98,9 @@ export function createStickRadialNavigation<Action extends string, Controller>(
           }
         }
       } else if (!input.pressed) {
-        latched = false;
+        latched.delete(controller);
       }
-      if (owner && menu.isOpen && menu.interactive) {
+      if (owner === controller && menu.isOpen && menu.interactive) {
         const step = wedgeIndexFromStick(input.x, input.y, items.length, deadZone);
         choice = step === null ? null : (items[step] as Action);
         menu.setHovered(choice ?? 'cancel');

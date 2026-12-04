@@ -821,7 +821,7 @@ describe('native XR controller event routing', () => {
         fakeXR.frame?.(100);
         expect(confirm?.visible).toBe(false);
         hit(workspace, { inputAction: 'widgetControl', widgetKind: 'sticky-note' });
-        hit(workspace, { inputAction: 'closeWidget', widgetKind: 'sticky-note' });
+        hit(workspace, { widgetControl: 'close', widgetKind: 'sticky-note' });
         expect(workspace.state.widgets).not.toContain(key);
         expect(notes()).toEqual({});
         expect(poses()[key]).toBeUndefined();

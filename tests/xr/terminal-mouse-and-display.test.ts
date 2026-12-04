@@ -150,7 +150,7 @@ describe('native XR controller event routing', () => {
       (o) => o.userData.widgetKind === 'digital-clock',
     );
     expect(restored?.position.distanceTo(expected)).toBeLessThan(1e-6);
-    hit(second.workspace, { inputAction: 'closeWidget', widgetKind: 'digital-clock' });
+    hit(second.workspace, { widgetControl: 'close', widgetKind: 'digital-clock' });
     expect(JSON.parse(localStorage.getItem('mux-xr:widget-poses:v2') ?? '{}').poses).toEqual({});
     second.workspace.dispose();
     second.container.remove();

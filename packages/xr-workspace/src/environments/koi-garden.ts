@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tintToLuminance } from '../accent-colors';
+import { disposeObjectTree } from '../dispose';
+import { bakeShade, mergeOwned, seededRandom, smoothstep } from './procedural';
 
 export interface KoiGardenEnvironment {
   root: THREE.Group;
   update: (deltaSeconds: number) => void;
   dispose: () => void;
   floorY: number;
+  /** Retints the accent in place; null restores the authored color. */
+  setAccent: (accent: THREE.Color | null) => void;
 }
 
 export const KOI_GARDEN_FLOOR_Y = 0.035;
@@ -73,19 +76,6 @@ const PAD_RIM = new THREE.Color(0x152117);
 const LEAF_COLOR = new THREE.Color(0x7a3816);
 /** The authored lantern glow; dimmer than the desert moon disc. */
 export const KOI_GARDEN_GLOW = 0xa8743a;
-
-function seededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x1_0000_0000;
-  };
-}
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
 
 function azimuthPoint(degrees: number, radius: number): THREE.Vector2 {
   const angle = THREE.MathUtils.degToRad(degrees);
@@ -547,27 +537,9 @@ function shadeByNormal(geometry: THREE.BufferGeometry, base: THREE.Color): THREE
   const prepared = geometry.index ? geometry.toNonIndexed() : geometry;
   if (prepared !== geometry) geometry.dispose();
   prepared.computeVertexNormals();
-  const normal = prepared.getAttribute('normal');
-  const position = prepared.getAttribute('position');
-  const colors = new Float32Array(position.count * 3);
-  for (let index = 0; index < position.count; index += 1) {
-    const shade = 0.7 + 0.35 * Math.max(0, normal.getY(index)) + 0.1 * normal.getX(index);
-    colors[index * 3] = base.r * shade;
-    colors[index * 3 + 1] = base.g * shade;
-    colors[index * 3 + 2] = base.b * shade;
-  }
-  prepared.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  prepared.deleteAttribute('uv');
+  bakeShade(prepared, base, (normal) => 0.7 + 0.35 * Math.max(0, normal.y) + 0.1 * normal.x);
   prepared.deleteAttribute('normal');
   return prepared;
-}
-
-function mergeOwned(parts: THREE.BufferGeometry[], name: string): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts, false);
-  for (const part of parts) part.dispose();
-  if (!merged) throw new Error(`Unable to merge ${name}`);
-  merged.computeBoundingSphere();
-  return merged;
 }
 
 function addTreeBand(
@@ -1224,6 +1196,8 @@ export function createKoiGardenEnvironment(
     distance >= 1 ? 0 : (1 - distance) ** 2.4,
   );
   const water = createWater(glowMap, glow);
+  const deck = createDeck(flagstones, lanterns, glow);
+  const lanternMeshes = createLanterns(lanterns, glow, haloTexture);
   const koi = createKoi();
   const swimmers = createSwimmers();
   const padStates = createPads();
@@ -1233,9 +1207,9 @@ export function createKoiGardenEnvironment(
     createSky(),
     createStars(),
     createSurroundings(),
-    createDeck(flagstones, lanterns, glow),
+    deck,
     water,
-    ...createLanterns(lanterns, glow, haloTexture),
+    ...lanternMeshes,
     koi,
     pads,
     leaf,
@@ -1391,29 +1365,28 @@ export function createKoiGardenEnvironment(
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
-    const geometries = new Set<THREE.BufferGeometry>();
-    const materials = new Set<THREE.Material>();
-    const textures = new Set<THREE.Texture>([flagstones, glowMap, haloTexture]);
-    const instanced: THREE.InstancedMesh[] = [];
-    root.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Points)) return;
-      if (object instanceof THREE.InstancedMesh) instanced.push(object);
-      geometries.add(object.geometry);
-      for (const material of Array.isArray(object.material) ? object.material : [object.material])
-        materials.add(material);
-    });
-    for (const material of materials) {
-      for (const value of Object.values(material))
-        if (value instanceof THREE.Texture) textures.add(value);
-      if (material instanceof THREE.ShaderMaterial)
-        for (const uniform of Object.values(material.uniforms))
-          if (uniform.value instanceof THREE.Texture) textures.add(uniform.value);
-    }
-    for (const mesh of instanced) mesh.dispose();
-    for (const geometry of geometries) geometry.dispose();
-    for (const texture of textures) texture.dispose();
-    for (const material of materials) material.dispose();
+    disposeObjectTree(root, [flagstones, glowMap, haloTexture]);
     root.removeFromParent();
   };
-  return { root, update, dispose, floorY: KOI_GARDEN_FLOOR_Y };
+  // The glow is baked into deck and lantern-stone vertex colors, so those geometries are rebuilt;
+  // the water, windows and halos retint through their uniform and material colors.
+  const setAccent = (next: THREE.Color | null): void => {
+    if (disposed) return;
+    tintToLuminance(glow, new THREE.Color(KOI_GARDEN_GLOW), next);
+    const fresh = [
+      createDeck(flagstones, lanterns, glow),
+      ...createLanterns(lanterns, glow, haloTexture),
+    ];
+    [deck, ...lanternMeshes].forEach((mesh, index) => {
+      const replacement = fresh[index];
+      mesh.geometry.dispose();
+      mesh.geometry = replacement.geometry;
+      const material = mesh.material as THREE.MeshBasicMaterial;
+      if (material.color)
+        material.color.copy((replacement.material as THREE.MeshBasicMaterial).color);
+      (replacement.material as THREE.Material).dispose();
+    });
+    (water.material.uniforms.uGlow.value as THREE.Color).copy(glow);
+  };
+  return { root, update, dispose, setAccent, floorY: KOI_GARDEN_FLOOR_Y };
 }

@@ -108,6 +108,7 @@ export function createLabelBatcher(
     member.batch.revision++;
     text.layers.mask = member.layers;
     member.label.userData.labelBatchRelease = undefined;
+    member.label.userData.labelBatchInvalidate = undefined;
   };
 
   const batchFor = (root: THREE.Object3D, order: number): LabelTextBatch => {
@@ -186,6 +187,10 @@ export function createLabelBatcher(
         batch.addText(text);
         batch.memberMatrices.set(text, new THREE.Matrix4().copy(zeroMatrix));
         data.labelBatchRelease = () => release(text);
+        data.labelBatchInvalidate = () => {
+          const current = members.get(text);
+          if (current) current.batch.revision++;
+        };
         changed.add(batch);
       }
       let batchInverse = inverses.get(batch);

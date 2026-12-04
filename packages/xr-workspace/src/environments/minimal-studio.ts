@@ -1,10 +1,14 @@
 import * as THREE from 'three';
+import { disposeObjectTree } from '../dispose';
+import { smoothstep } from './procedural';
 
 export interface MinimalStudioEnvironment {
   root: THREE.Group;
   update: (deltaSeconds: number) => void;
   dispose: () => void;
   floorY: number;
+  /** The studio has no accent, so this is a no-op. */
+  setAccent: (accent: THREE.Color | null) => void;
 }
 
 export const MINIMAL_STUDIO_FLOOR_Y = 0.035;
@@ -29,11 +33,6 @@ const HORIZON = new THREE.Color(0x1b232b);
 const NADIR = new THREE.Color(0x0a0d10);
 const FLOOR_NEAR = new THREE.Color(0x272b30);
 const FLOOR_MID = new THREE.Color(0x15181b);
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
 
 function createSkyShell(): THREE.Mesh {
   const geometry = new THREE.SphereGeometry(SKY_RADIUS, 32, 24);
@@ -159,18 +158,9 @@ export function createMinimalStudioEnvironment(): MinimalStudioEnvironment {
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
-    root.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return;
-      object.geometry.dispose();
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      for (const material of materials) {
-        for (const value of Object.values(material)) {
-          if (value instanceof THREE.Texture) value.dispose();
-        }
-        material.dispose();
-      }
-    });
+    disposeObjectTree(root);
     root.removeFromParent();
   };
-  return { root, update, dispose, floorY: MINIMAL_STUDIO_FLOOR_Y };
+  const setAccent = (_accent: THREE.Color | null): void => undefined;
+  return { root, update, dispose, setAccent, floorY: MINIMAL_STUDIO_FLOOR_Y };
 }

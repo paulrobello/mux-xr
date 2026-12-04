@@ -38,6 +38,7 @@ export function createTestWidgetContext(overrides: Partial<WidgetContext> = {}) 
     envMap: null,
     host: fake.host,
     channels,
+    closeWidget: () => undefined,
     ...overrides,
   };
   return { context, channels, requests: fake.requests };

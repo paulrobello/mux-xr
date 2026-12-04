@@ -590,7 +590,7 @@ describe('native XR controller event routing', () => {
     fakeXR.frame?.(16);
     expect(root.getWorldPosition(new THREE.Vector3()).distanceTo(initial)).toBeGreaterThan(0.1);
     (fakeXR.controllers[0] as THREE.Group).dispatchEvent({ type: 'squeezeend' } as never);
-    hit(workspace, { inputAction: 'closeWidget', widgetKind: 'digital-clock' });
+    hit(workspace, { widgetControl: 'close', widgetKind: 'digital-clock' });
     expect(workspace.state.widgets).toEqual([]);
     expect(actions.sendKey).not.toHaveBeenCalled();
     expect(actions.sendText).not.toHaveBeenCalled();

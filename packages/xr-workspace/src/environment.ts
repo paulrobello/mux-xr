@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import { accentColorOrNull, resolveEnvironmentAccent, type WorkspaceColors } from './accent-colors';
+import { ENVIRONMENT_LOADERS } from './environments/loaders';
 
 type EnvironmentUpdater = (deltaSeconds: number) => void;
 
@@ -13,15 +14,19 @@ export interface FrameUpdaters {
 
 export function createFrameUpdaters(): FrameUpdaters {
   const updaters = new Set<EnvironmentUpdater>();
+  // A snapshot rebuilt on register and unregister, so a frame never allocates and an updater that
+  // unregisters mid-frame cannot skip the ones after it.
+  let snapshot: readonly EnvironmentUpdater[] = [];
   return {
     register(updater) {
       updaters.add(updater);
+      snapshot = [...updaters];
       return () => {
-        updaters.delete(updater);
+        if (updaters.delete(updater)) snapshot = [...updaters];
       };
     },
     update(deltaSeconds) {
-      for (const each of [...updaters]) each(deltaSeconds);
+      for (const each of snapshot) each(deltaSeconds);
     },
   };
 }
@@ -31,6 +36,11 @@ export interface EnvironmentInstance {
   update(deltaSeconds: number): void;
   dispose(): void;
   floorY: number;
+  /**
+   * Retints the world in place; null restores its authored accent. A world that ignores the accent
+   * implements it as a no-op. Without it the controller rebuilds the world on an accent change.
+   */
+  setAccent?(accent: THREE.Color | null): void;
 }
 
 /** Builds an environment; `accent` retints its accent glows, null keeps the authored cyan. */
@@ -45,34 +55,7 @@ export interface LazyEnvironment {
 export type EnvironmentSource = EnvironmentFactory | LazyEnvironment;
 export type EnvironmentSources = Partial<Record<string, EnvironmentSource>>;
 
-/** The built-in environments, each fetched as its own chunk the first time it is selected. */
-export const ENVIRONMENT_LOADERS = {
-  hangar: {
-    load: () => import('./environments/hangar-deck').then((m) => m.createHangarDeckEnvironment),
-  },
-  'deep-water': {
-    load: () => import('./environments/deep-water').then((m) => m.createDeepWaterEnvironment),
-  },
-  studio: {
-    load: () =>
-      import('./environments/minimal-studio').then((m) => m.createMinimalStudioEnvironment),
-  },
-  desert: {
-    load: () => import('./environments/desert-night').then((m) => m.createDesertNightEnvironment),
-  },
-  aurora: {
-    load: () => import('./environments/aurora-tundra').then((m) => m.createAuroraTundraEnvironment),
-  },
-  rooftop: {
-    load: () => import('./environments/rain-rooftop').then((m) => m.createRainRooftopEnvironment),
-  },
-  summit: {
-    load: () => import('./environments/cloud-summit').then((m) => m.createCloudSummitEnvironment),
-  },
-  koi: {
-    load: () => import('./environments/koi-garden').then((m) => m.createKoiGardenEnvironment),
-  },
-} satisfies EnvironmentSources;
+export { ENVIRONMENT_LOADERS };
 
 export interface EnvironmentSelection
   extends Pick<WorkspaceColors, 'accentColor' | 'environmentAccentColor'> {
@@ -83,7 +66,11 @@ export interface EnvironmentController {
   /**
    * Switches to world `id`, or to none for null, a disabled selection or an unknown id. Returns the
    * mounted environment. A world whose code is not loaded yet leaves the current one mounted and
-   * returns it; `onMount` reports the new one once it has replaced it.
+   * returns it; `onMount` reports the new one once it has replaced it. A failed build keeps the
+   * world that was showing. The same world with a new accent is retinted through `setAccent` when
+   * it has one. For passthrough, select with `enabled: false`: in an `alpha-blend` session
+   * Three.js already clears to transparent, but a mounted world or a texture `scene.background`
+   * would still cover the camera feed.
    */
   select(id: string | null, options?: EnvironmentSelection): EnvironmentInstance | null;
   update(deltaSeconds: number): void;
@@ -115,22 +102,25 @@ export function createEnvironmentController(
     parent.remove(instance.root);
     instance.dispose();
   };
-  const build = (
+  // Builds before releasing, so a throwing factory leaves the previous world showing.
+  const mount = (
     id: string,
     accent: string,
     factory: EnvironmentFactory,
   ): EnvironmentInstance | null => {
+    let instance: EnvironmentInstance;
     try {
-      const instance = factory(accentColorOrNull(accent));
-      instance.root.visible = true;
-      parent.add(instance.root);
-      active = { id, accent, instance };
-      return instance;
+      instance = factory(accentColorOrNull(accent));
     } catch (error) {
       failedId = id;
       onError(id, error);
       return null;
     }
+    release();
+    instance.root.visible = true;
+    parent.add(instance.root);
+    active = { id, accent, instance };
+    return instance;
   };
   const load = (id: string, source: LazyEnvironment): Promise<EnvironmentFactory> => {
     let pending = loading.get(id);
@@ -157,6 +147,7 @@ export function createEnvironmentController(
       const source = id !== null && Object.hasOwn(sources, id) ? sources[id] : undefined;
       if (id === null || options.enabled === false || !source) {
         generation += 1;
+        failedId = null;
         release();
         return null;
       }
@@ -164,28 +155,23 @@ export function createEnvironmentController(
       if (failedId === id) return active?.instance ?? null;
       const accent = resolveEnvironmentAccent(options);
       generation += 1;
-      if (active?.id === id && active.accent === accent) return active.instance;
-      const factory = isFactory(source) ? source : loaded.get(id);
-      if (factory) {
-        release();
-        return build(id, accent, factory);
+      if (active?.id === id) {
+        if (active.accent === accent) return active.instance;
+        const { instance } = active;
+        if (instance.setAccent) {
+          instance.setAccent(accentColorOrNull(accent));
+          active.accent = accent;
+          return instance;
+        }
       }
+      const factory = isFactory(source) ? source : loaded.get(id);
+      if (factory) return mount(id, accent, factory) ?? active?.instance ?? null;
       const mine = generation;
       load(id, source as LazyEnvironment).then(
         (resolved) => {
           if (disposed || mine !== generation) return;
-          const previous = active;
-          active = null;
-          const instance = build(id, accent, resolved);
-          if (!instance) {
-            active = previous;
-            return;
-          }
-          if (previous) {
-            parent.remove(previous.instance.root);
-            previous.instance.dispose();
-          }
-          onMount(instance, id);
+          const instance = mount(id, accent, resolved);
+          if (instance) onMount(instance, id);
         },
         (error: unknown) => {
           if (disposed || mine !== generation) return;

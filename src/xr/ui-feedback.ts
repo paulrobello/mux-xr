@@ -1,3 +1,5 @@
+import { createHaptics } from '@par/xr-workspace';
+
 // Short synthesized UI cues plus matching controller pulses. Sounds are WebAudio envelopes, never
 // files, so the module stays silent (and harmless) wherever AudioContext is missing.
 export type UICue =
@@ -56,42 +58,9 @@ const HAPTICS: Record<UICue, [number, number]> = {
 
 export const TICK_INTERVAL_MS = 40;
 
-interface HapticGamepad {
-  hapticActuators?: ArrayLike<{ pulse?(value: number, duration: number): unknown }>;
-  vibrationActuator?: {
-    playEffect?(type: string, params: Record<string, number>): unknown;
-  } | null;
-}
-
 function quietly(result: unknown): void {
   if (result && typeof (result as Promise<unknown>).catch === 'function')
     (result as Promise<unknown>).catch(() => undefined);
-}
-
-export function pulseGamepad(
-  gamepad: Gamepad | null | undefined,
-  intensity: number,
-  ms: number,
-): void {
-  const pad = gamepad as (Gamepad & HapticGamepad) | null | undefined;
-  if (!pad) return;
-  try {
-    const actuator = pad.hapticActuators?.[0];
-    if (actuator?.pulse) {
-      quietly(actuator.pulse(intensity, ms));
-      return;
-    }
-    if (pad.vibrationActuator?.playEffect)
-      quietly(
-        pad.vibrationActuator.playEffect('dual-rumble', {
-          duration: ms,
-          strongMagnitude: intensity,
-          weakMagnitude: intensity,
-        }),
-      );
-  } catch {
-    // Haptics are best effort; an actuator that throws must not break input handling.
-  }
 }
 
 function defaultContext(): AudioContext | null {
@@ -108,6 +77,7 @@ export function createUIFeedback(
   let context: AudioContext | null = null;
   let unavailable = false;
   let lastTick = Number.NEGATIVE_INFINITY;
+  const haptics = createHaptics();
   const audio = (): AudioContext | null => {
     if (context || unavailable) return context;
     try {
@@ -126,7 +96,7 @@ export function createUIFeedback(
         lastTick = time;
       }
       const [intensity, ms] = HAPTICS[cue];
-      pulseGamepad(gamepad, intensity, ms);
+      haptics.pulse(gamepad, intensity, ms);
       const ctx = audio();
       if (!ctx) return;
       try {

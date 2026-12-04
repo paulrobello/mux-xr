@@ -25,7 +25,7 @@ vi.mock('@par/xr-workspace', async (importOriginal) => {
   return { ...original, readout: vi.fn(original.readout) };
 });
 
-import { createTimerWidget, readout, TIMER_HEIGHT } from '@par/xr-workspace';
+import { createTimerWidget, isWidgetCloseControl, readout, TIMER_HEIGHT } from '@par/xr-workspace';
 import { getAction } from '../src/xr/panel-actions';
 
 const NOW = 1_800_000_000_000;
@@ -59,11 +59,22 @@ function setup() {
 afterEach(() => vi.useRealTimers());
 
 describe('timer widget', () => {
+  it('routes its close control to onClose through activate', () => {
+    const onClose = vi.fn();
+    const widget = createTimerWidget(null, { onClose });
+    widget.activate?.(named(widget.root, 'timer-close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    widget.activate?.(widget.root);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    widget.dispose();
+  });
+
   it('exposes grab, close and control metadata', () => {
     const { widget } = setup();
     expect(widget.root.userData.widgetKind).toBe('timer');
     expect(getAction(widget.root)?.type).toBe('grabWidget');
-    expect(getAction(named(widget.root, 'timer-close'))?.type).toBe('closeWidget');
+    expect(getAction(named(widget.root, 'timer-close'))?.type).toBe('widgetControl');
+    expect(isWidgetCloseControl(named(widget.root, 'timer-close'))).toBe(true);
     expect(getAction(named(widget.root, 'timer-body'))?.type).toBe('grabWidget');
     expect(text(widget.root, 'timer-display')).toBe('5:00');
     widget.dispose();

@@ -94,6 +94,8 @@ export function createHandContact(): HandContact {
     released: null,
   };
   let cachedKeyboard: THREE.Group | null = null;
+  const cachedChildren: THREE.Object3D[] = [];
+  let bodiesAreKeys = false;
   let wasNear = false;
   let hasPrevious = false;
   let armed = false;
@@ -102,13 +104,22 @@ export function createHandContact(): HandContact {
   let activeId: string | undefined;
 
   const prepare = (keyboard: THREE.Group | null): void => {
-    if (cachedKeyboard !== keyboard) collect(keyboard);
+    if (cachedKeyboard !== keyboard || childrenChanged(keyboard)) collect(keyboard);
     if (!keyboard) return;
     // Contact reads only these direct children, so refreshing the keyboard's whole subtree (over
     // 160 nodes with the Keyborb) on every call is wasted; it ran several times a frame per hand.
     keyboard.updateWorldMatrix(true, false);
     for (const mesh of keys) mesh.updateWorldMatrix(false, false);
-    for (const mesh of bodies) if (!keys.includes(mesh)) mesh.updateWorldMatrix(false, false);
+    if (!bodiesAreKeys) for (const mesh of bodies) mesh.updateWorldMatrix(false, false);
+  };
+  // Keyboards rebuild their keys under the same root, so the cache follows the child list too.
+  const childrenChanged = (keyboard: THREE.Group | null): boolean => {
+    if (!keyboard) return false;
+    const children = keyboard.children;
+    if (children.length !== cachedChildren.length) return true;
+    for (let index = 0; index < children.length; index++)
+      if (children[index] !== cachedChildren[index]) return true;
+    return false;
   };
   // Panel buttons carry the app's typed action object; widget keys carry only the
   // inputAction string, so read the type the same way the app's actionOf does.
@@ -122,7 +133,10 @@ export function createHandContact(): HandContact {
     cachedKeyboard = keyboard;
     keys.length = 0;
     bodies.length = 0;
+    cachedChildren.length = 0;
+    bodiesAreKeys = false;
     if (!keyboard) return;
+    cachedChildren.push(...keyboard.children);
     for (const object of keyboard.children) {
       const mesh = object as THREE.Mesh;
       if (!mesh.isMesh) continue;
@@ -133,7 +147,10 @@ export function createHandContact(): HandContact {
       ids.set(mesh, `${keyboard.name}:${mesh.position.x.toFixed(4)}:${mesh.position.y.toFixed(4)}`);
       keys.push(mesh);
     }
-    if (!bodies.length) bodies.push(...keys);
+    if (!bodies.length) {
+      bodies.push(...keys);
+      bodiesAreKeys = true;
+    }
   };
   const checkMesh = (mesh: THREE.Mesh, point: THREE.Vector3, hit: Surface): void => {
     if (!visible(mesh)) return;
@@ -179,7 +196,7 @@ export function createHandContact(): HandContact {
     hit.mesh = null;
     hit.distance = limit;
     hit.signed = Infinity;
-    for (const mesh of meshes) checkMesh(mesh, point, hit);
+    for (const mesh of meshes) if (mesh.parent === cachedKeyboard) checkMesh(mesh, point, hit);
   };
   const near = (
     index: THREE.Vector3,
@@ -196,6 +213,8 @@ export function createHandContact(): HandContact {
     cachedKeyboard = null;
     keys.length = 0;
     bodies.length = 0;
+    cachedChildren.length = 0;
+    bodiesAreKeys = false;
     if (!preserveNear) wasNear = false;
     hasPrevious = false;
     armed = false;

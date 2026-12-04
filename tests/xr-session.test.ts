@@ -1,4 +1,4 @@
-import { createXrSession, type XrSessionOptions } from '@par/xr-workspace';
+import { createArSession, createXrSession, type XrSessionOptions } from '@par/xr-workspace';
 import type * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,13 @@ class FakeSession extends EventTarget {
   });
   end = vi.fn(async () => {
     this.dispatchEvent(new Event('end'));
+  });
+  enabledFeatures?: string[];
+  environmentBlendMode: XREnvironmentBlendMode = 'opaque';
+  frameRate?: number;
+  supportedFrameRates?: Float32Array;
+  updateTargetFrameRate = vi.fn(async (rate: number) => {
+    this.frameRate = rate;
   });
 }
 
@@ -35,6 +42,7 @@ function setup(options: { rejectSpaces?: string[]; xrOptions?: XrSessionOptions 
       }),
       getReferenceSpace: vi.fn(() => session.space),
       setFoveation: vi.fn(),
+      setFramebufferScaleFactor: vi.fn(),
     },
   };
   const handlers = { onStart: vi.fn(), onEnd: vi.fn(), onReset: vi.fn() };
@@ -136,6 +144,112 @@ describe('enter', () => {
   });
 });
 
+describe('session negotiation', () => {
+  it('passes required features, depth sensing and a DOM overlay in the init dict', async () => {
+    const root = document.createElement('div');
+    const depthSensing: XRDepthStateInit = {
+      usagePreference: ['gpu-optimized'],
+      dataFormatPreference: ['unsigned-short'],
+    };
+    const { helper, requestSession } = setup({
+      xrOptions: {
+        mode: 'immersive-ar',
+        requiredFeatures: ['anchors'],
+        optionalFeatures: ['hand-tracking', 'local'],
+        depthSensing,
+        domOverlay: root,
+      },
+    });
+    await helper.enter();
+    expect(requestSession).toHaveBeenCalledWith('immersive-ar', {
+      requiredFeatures: ['anchors'],
+      optionalFeatures: ['local-floor', 'local', 'hand-tracking', 'depth-sensing', 'dom-overlay'],
+      depthSensing,
+      domOverlay: { root },
+    });
+  });
+
+  it('does not repeat a feature the caller already required', async () => {
+    const { helper, requestSession } = setup({
+      xrOptions: {
+        requiredFeatures: ['depth-sensing'],
+        depthSensing: { usagePreference: [], dataFormatPreference: [] },
+      },
+    });
+    await helper.enter();
+    expect(requestSession.mock.calls[0][1]?.optionalFeatures).toEqual([
+      'local-floor',
+      'local',
+      'hand-tracking',
+    ]);
+  });
+
+  it('sets the framebuffer scale before setSession', async () => {
+    const { helper, renderer } = setup({ xrOptions: { framebufferScale: 1.4 } });
+    await helper.enter();
+    expect(renderer.xr.setFramebufferScaleFactor).toHaveBeenCalledWith(1.4);
+    expect(renderer.xr.setFramebufferScaleFactor.mock.invocationCallOrder[0]).toBeLessThan(
+      renderer.xr.setSession.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('exposes enabled features, blend mode and passthrough', async () => {
+    const { helper, session } = setup();
+    session.enabledFeatures = ['local-floor', 'hand-tracking'];
+    session.environmentBlendMode = 'alpha-blend';
+    expect(helper.features.size).toBe(0);
+    expect(helper.blendMode).toBeNull();
+    await helper.enter();
+    expect([...helper.features]).toEqual(['local-floor', 'hand-tracking']);
+    expect(helper.has('hand-tracking')).toBe(true);
+    expect(helper.has('anchors')).toBe(false);
+    expect(helper.blendMode).toBe('alpha-blend');
+    expect(helper.passthrough).toBe(true);
+    session.environmentBlendMode = 'opaque';
+    expect(helper.passthrough).toBe(false);
+    await helper.exit();
+    expect(helper.features.size).toBe(0);
+  });
+
+  it('falls back to the required features when enabledFeatures is unavailable', async () => {
+    const { helper } = setup({ xrOptions: { requiredFeatures: ['anchors'] } });
+    await helper.enter();
+    expect([...helper.features]).toEqual(['anchors']);
+  });
+
+  it('requests the target frame rate, or the nearest supported one', async () => {
+    const exact = setup({ xrOptions: { targetFrameRate: 90 } });
+    exact.session.supportedFrameRates = new Float32Array([72, 90, 120]);
+    await exact.helper.enter();
+    expect(exact.session.updateTargetFrameRate).toHaveBeenCalledWith(90);
+    expect(exact.helper.frameRate).toBe(90);
+    const nearest = setup({ xrOptions: { targetFrameRate: 100 } });
+    nearest.session.supportedFrameRates = new Float32Array([72, 90, 120]);
+    await nearest.helper.enter();
+    expect(nearest.session.updateTargetFrameRate).toHaveBeenCalledWith(90);
+    const none = setup({ xrOptions: { targetFrameRate: 90 } });
+    await none.helper.enter();
+    expect(none.session.updateTargetFrameRate).not.toHaveBeenCalled();
+    expect(none.helper.frameRate).toBeNull();
+  });
+
+  it('swallows a refused frame rate request', async () => {
+    const { helper, session } = setup({ xrOptions: { targetFrameRate: 72 } });
+    session.supportedFrameRates = new Float32Array([72]);
+    session.updateTargetFrameRate.mockRejectedValueOnce(new Error('no'));
+    await expect(helper.enter()).resolves.toBeUndefined();
+    expect(helper.presenting).toBe(true);
+  });
+
+  it('createArSession requests immersive-ar', async () => {
+    const { xr, requestSession, renderer } = setup();
+    const ar = createArSession(renderer as unknown as THREE.WebGLRenderer, { xr });
+    expect(ar.mode).toBe('immersive-ar');
+    await ar.enter();
+    expect(requestSession.mock.calls[0][0]).toBe('immersive-ar');
+  });
+});
+
 describe('foveation', () => {
   it('defaults to 0.5 and applies on enter', async () => {
     const { helper, renderer } = setup();
@@ -219,6 +333,97 @@ describe('session events', () => {
     await expect(helper.exit()).resolves.toBeUndefined();
   });
 
+  it('dispose ends an active session and fires onEnd exactly once', async () => {
+    const { helper, handlers, session } = setup();
+    await helper.enter();
+    helper.dispose();
+    expect(session.end).toHaveBeenCalled();
+    expect(helper.presenting).toBe(false);
+    expect(helper.session).toBeNull();
+    expect(helper.reference).toBeNull();
+    expect(handlers.onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('exit followed by dispose fires onEnd once', async () => {
+    const { helper, handlers } = setup();
+    await helper.enter();
+    void helper.exit();
+    helper.dispose();
+    await Promise.resolve();
+    expect(handlers.onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('dispose during a pending enter ends the new session without onStart or onEnd', async () => {
+    const { helper, handlers, session, renderer, setSessionGate } = setup();
+    let release: () => void = () => {};
+    setSessionGate.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const entering = helper.enter();
+    await vi.waitFor(() => expect(renderer.xr.setSession).toHaveBeenCalled());
+    helper.dispose();
+    release();
+    await entering;
+    expect(session.end).toHaveBeenCalled();
+    expect(handlers.onStart).not.toHaveBeenCalled();
+    expect(handlers.onEnd).not.toHaveBeenCalled();
+  });
+
+  it('exit during a pending enter cancels the session', async () => {
+    const { helper, handlers, session, renderer, setSessionGate } = setup();
+    let release: () => void = () => {};
+    setSessionGate.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const entering = helper.enter();
+    await vi.waitFor(() => expect(renderer.xr.setSession).toHaveBeenCalled());
+    const exiting = helper.exit();
+    release();
+    await Promise.all([entering, exiting]);
+    expect(session.end).toHaveBeenCalled();
+    expect(helper.presenting).toBe(false);
+    expect(handlers.onStart).not.toHaveBeenCalled();
+    expect(handlers.onEnd).not.toHaveBeenCalled();
+    await helper.enter();
+    expect(helper.presenting).toBe(true);
+  });
+
+  it('exit while the request is still pending cancels before setup', async () => {
+    const { helper, handlers, session, requestSession, renderer } = setup();
+    let grant: (value: XRSession) => void = () => {};
+    requestSession.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          grant = resolve as (value: XRSession) => void;
+        }) as never,
+    );
+    const entering = helper.enter();
+    const exiting = helper.exit();
+    grant(session as unknown as XRSession);
+    await Promise.all([entering, exiting]);
+    expect(session.end).toHaveBeenCalled();
+    expect(renderer.xr.setSession).not.toHaveBeenCalled();
+    expect(handlers.onStart).not.toHaveBeenCalled();
+  });
+
+  it('exit called from onStart still ends the session', async () => {
+    const { helper, handlers } = setup();
+    handlers.onStart.mockImplementation(() => {
+      void helper.exit();
+    });
+    await helper.enter();
+    await vi.waitFor(() => expect(helper.presenting).toBe(false));
+    expect(handlers.onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed setSession ends the session without onEnd', async () => {
+    const { helper, handlers, session, renderer } = setup();
+    renderer.xr.setSession.mockRejectedValueOnce(new Error('broken'));
+    await expect(helper.enter()).rejects.toThrow('broken');
+    expect(session.end).toHaveBeenCalled();
+    expect(handlers.onEnd).not.toHaveBeenCalled();
+  });
+
   it('dispose detaches listeners and turns later calls into no-ops', async () => {
     const { helper, handlers, session, requestSession } = setup();
     await helper.enter();
@@ -226,7 +431,7 @@ describe('session events', () => {
     session.space.dispatchEvent(new Event('reset'));
     session.dispatchEvent(new Event('end'));
     expect(handlers.onReset).not.toHaveBeenCalled();
-    expect(handlers.onEnd).not.toHaveBeenCalled();
+    expect(handlers.onEnd).toHaveBeenCalledTimes(1);
     await helper.enter();
     expect(requestSession).toHaveBeenCalledTimes(1);
     expect(helper.update(frame({}))).toBeNull();

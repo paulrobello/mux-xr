@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { WorkspaceColors } from './accent-colors';
 import { type CartoonHand, type CartoonHandOptions, createCartoonHand } from './cartoon-hand';
 import type { HandTheme } from './hand-colors';
-import { applyHandSurface, dimHandColor } from './hand-colors';
+import { applyHandSurface, dimHandColor, handFlashIntensity } from './hand-colors';
 import type { HandContactProbe } from './hand-contact';
 import controllerPoses from './standard-hand-controller-poses.json';
 
@@ -39,6 +39,8 @@ const INDEX_CHAIN = [
   'index-finger-phalanx-distal',
   'index-finger-tip',
 ];
+const TRACKED_DIGIT_JOINTS = [...THUMB_CHAIN, ...INDEX_CHAIN];
+const HAND_SIDES = ['left', 'right'] as const;
 const TIP_JOINTS = [
   ['indexTip', 'index-finger-tip'],
   ['middleTip', 'middle-finger-tip'],
@@ -61,6 +63,15 @@ const PARENT = new Map<string, string>(
     name.endsWith('-metacarpal') ? 'wrist' : STANDARD_HAND_JOINTS[index],
   ]),
 );
+// Every joint but the wrist with its parent and the controller input that curls it, if any.
+const POSE_CHAIN = STANDARD_HAND_JOINTS.slice(1).map((name) => {
+  const digit = Object.keys(DIGIT_INPUT).find((prefix) => name.startsWith(prefix));
+  return {
+    name,
+    parent: PARENT.get(name) as string,
+    input: digit === undefined ? -1 : DIGIT_INPUT[digit],
+  };
+});
 
 export interface StandardHandOptions
   extends Pick<WorkspaceColors, 'handColor' | 'armColor'>,
@@ -285,6 +296,13 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
   const modelDefaults: Partial<
     Record<HandSide, { roughness: number; metalness: number; emissiveIntensity: number }>
   > = {};
+  let handFlash = 0;
+  // Hand and wrist cap materials with the emissive intensity their theme gives them unflashed.
+  const flashBase = new Map<THREE.MeshStandardMaterial, number>();
+  const setFlashBase = (material: THREE.MeshStandardMaterial): void => {
+    flashBase.set(material, material.emissiveIntensity);
+    material.emissiveIntensity = handFlashIntensity(material.emissiveIntensity, handFlash);
+  };
   let sleeveDefaults:
     | { roughness: number; metalness: number; emissiveIntensity: number }
     | undefined;
@@ -318,6 +336,7 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
         standard.emissiveIntensity = defaults.emissiveIntensity;
       }
       applyHandSurface(model.mesh.material as THREE.MeshStandardMaterial, theme?.hand);
+      setFlashBase(model.mesh.material as THREE.MeshStandardMaterial);
       const cap = model.root.getObjectByName(`standard-hand-wrist-cap-${side}`);
       if (cap instanceof THREE.Mesh) {
         tint(cap.material, handColor);
@@ -328,6 +347,7 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
           capMaterial.emissiveIntensity = defaults.emissiveIntensity;
         }
         applyHandSurface(cap.material as THREE.MeshStandardMaterial, theme?.hand);
+        setFlashBase(cap.material as THREE.MeshStandardMaterial);
       }
     }
     if (armMesh) {
@@ -496,17 +516,10 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
     pose.getWorldPosition(gripPosition);
     pose.getWorldQuaternion(gripRotation);
     synthetic.joints.wrist.matrix.compose(gripPosition, gripRotation, unitScale).multiply(wrist);
-    for (const name of STANDARD_HAND_JOINTS) {
-      const parent = PARENT.get(name);
-      if (!parent) continue;
+    for (const { name, parent, input } of POSE_CHAIN) {
       const from = open.get(name) as PoseTransform;
       const to = fist.get(name) as PoseTransform;
-      const finger = Object.keys(DIGIT_INPUT).find((prefix) => name.startsWith(prefix));
-      blendRotation.slerpQuaternions(
-        from.quaternion,
-        to.quaternion,
-        finger ? curls[DIGIT_INPUT[finger]] : 0,
-      );
+      blendRotation.slerpQuaternions(from.quaternion, to.quaternion, input < 0 ? 0 : curls[input]);
       relative.compose(from.position, blendRotation, unitScale);
       synthetic.joints[name].matrix.multiplyMatrices(synthetic.joints[parent].matrix, relative);
     }
@@ -518,6 +531,8 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
     return joint.matrixWorld;
   };
 
+  const bonePosition = (model: SideModel, name: string, target: THREE.Vector3): THREE.Vector3 =>
+    target.setFromMatrixPosition((model.bones.get(name) as THREE.Bone).matrixWorld);
   const cutNormal = new THREE.Vector3();
   const wristEnd = new THREE.Vector3(),
     fittedProfile = {
@@ -546,8 +561,10 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
     } else fallback.setWristFit(undefined, undefined);
     originalUpdate(source, camera, side, deltaSeconds);
     const tracked = source as TrackedHand;
-    for (const [modelSide, model] of Object.entries(models) as [HandSide, SideModel][])
-      model.root.visible = loaded && fallback.root.visible && modelSide === side;
+    for (const modelSide of HAND_SIDES) {
+      const sideModel = models[modelSide];
+      if (sideModel) sideModel.root.visible = loaded && fallback.root.visible && modelSide === side;
+    }
     const model = models[side];
     if (!loaded || !model || !fallback.root.visible) {
       fallback.root.userData.keyborbPoint = undefined;
@@ -576,19 +593,20 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
       node.matrixWorldNeedsUpdate = false;
     }
     model.mesh.skeleton.update();
-    const bonePosition = (name: string, target: THREE.Vector3): THREE.Vector3 =>
-      target.setFromMatrixPosition((model.bones.get(name) as THREE.Bone).matrixWorld);
     const userData = fallback.root.userData;
     // An untracked joint's bone keeps its last placement, so its tip keeps the cartoon's value.
     for (const [key, name] of TIP_JOINTS)
       if (tracked.joints?.[name]?.visible)
-        (userData[key] as THREE.Vector3).copy(bonePosition(name, tip));
-    const trackedDigits = [...THUMB_CHAIN, ...INDEX_CHAIN].every(
-      (name) => tracked.joints?.[name]?.visible,
-    );
+        (userData[key] as THREE.Vector3).copy(bonePosition(model, name, tip));
+    let trackedDigits = true;
+    for (const name of TRACKED_DIGIT_JOINTS)
+      if (!tracked.joints?.[name]?.visible) {
+        trackedDigits = false;
+        break;
+      }
     if (trackedDigits) {
-      bonePosition('index-finger-tip', tip);
-      bonePosition('thumb-tip', thumbTip);
+      bonePosition(model, 'index-finger-tip', tip);
+      bonePosition(model, 'thumb-tip', thumbTip);
       pinchPoint.addVectors(tip, thumbTip).multiplyScalar(0.5);
       userData.keyborbPoint = pinchPoint;
     } else userData.keyborbPoint = undefined;
@@ -673,13 +691,10 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
       fallback.setArmPulse(pulse);
     },
     setHandFlash(intensity) {
-      const flash = Math.min(1, Math.max(0, intensity));
-      fallback.setHandFlash(flash);
-      for (const [side, model] of Object.entries(models) as [HandSide, SideModel][]) {
-        const defaults = modelDefaults[side];
-        (model.mesh.material as THREE.MeshStandardMaterial).emissiveIntensity =
-          (defaults?.emissiveIntensity ?? 1) + 2.5 * flash;
-      }
+      handFlash = Math.min(1, Math.max(0, intensity));
+      fallback.setHandFlash(handFlash);
+      for (const [material, base] of flashBase)
+        material.emissiveIntensity = handFlashIntensity(base, handFlash);
     },
     reapplyArmMaterial: () => fallback.reapplyArmMaterial(),
     dispose() {

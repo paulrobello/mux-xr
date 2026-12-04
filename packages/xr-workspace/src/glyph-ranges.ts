@@ -266,12 +266,23 @@ export const LABEL_SYMBOL_FONT_RANGES: readonly (readonly [number, number])[] = 
   [0x1fbf0, 0x1fbf9],
 ];
 
+function inRanges(ranges: readonly (readonly [number, number])[], codePoint: number): boolean {
+  let low = 0;
+  let high = ranges.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const range = ranges[middle] as readonly [number, number];
+    if (codePoint < range[0]) high = middle - 1;
+    else if (codePoint > range[1]) low = middle + 1;
+    else return true;
+  }
+  return false;
+}
+
+/** Both range tables must stay sorted and non-overlapping; the lookups binary-search them. */
 export function isMainLabelCodePoint(codePoint: number): boolean {
-  return LABEL_FONT_RANGES.some(([start, end]) => codePoint >= start && codePoint <= end);
+  return inRanges(LABEL_FONT_RANGES, codePoint);
 }
 export function isSupportedLabelCodePoint(codePoint: number): boolean {
-  return (
-    isMainLabelCodePoint(codePoint) ||
-    LABEL_SYMBOL_FONT_RANGES.some(([start, end]) => codePoint >= start && codePoint <= end)
-  );
+  return isMainLabelCodePoint(codePoint) || inRanges(LABEL_SYMBOL_FONT_RANGES, codePoint);
 }

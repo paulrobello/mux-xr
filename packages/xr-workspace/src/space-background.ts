@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { disposeObjectTree } from './dispose';
+import { seededRandom } from './environments/procedural';
+import { createStarSpriteTexture } from './environments/star-sprite';
 
 export interface SpaceBackground {
   root: THREE.Group;
@@ -12,39 +15,6 @@ const METEOR_MIN_DELAY = 35;
 const METEOR_MAX_DELAY = 70;
 const METEOR_MIN_LIFETIME = 0.5;
 const METEOR_MAX_LIFETIME = 1.2;
-const STAR_SPRITE_SIZE = 64;
-
-function seededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x1_0000_0000;
-  };
-}
-
-function createStarSpriteTexture(): THREE.DataTexture {
-  const data = new Uint8Array(STAR_SPRITE_SIZE * STAR_SPRITE_SIZE * 4);
-  const center = (STAR_SPRITE_SIZE - 1) / 2;
-  const radius = STAR_SPRITE_SIZE / 2;
-  for (let y = 0; y < STAR_SPRITE_SIZE; y += 1) {
-    for (let x = 0; x < STAR_SPRITE_SIZE; x += 1) {
-      const distance = Math.hypot(x - center, y - center) / radius;
-      const core = Math.max(0, 1 - distance * distance);
-      const alpha = distance >= 0.94 ? 0 : Math.min(1, core ** 1.35 * 1.08);
-      const offset = (y * STAR_SPRITE_SIZE + x) * 4;
-      data[offset] = 255;
-      data[offset + 1] = 255;
-      data[offset + 2] = 255;
-      data[offset + 3] = Math.round(alpha * 255);
-    }
-  }
-  const texture = new THREE.DataTexture(data, STAR_SPRITE_SIZE, STAR_SPRITE_SIZE, THREE.RGBAFormat);
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
-}
 
 function createStarfield(): THREE.Points {
   const random = seededRandom(0x4f425356);
@@ -72,7 +42,7 @@ function createStarfield(): THREE.Points {
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.setAttribute('starScale', new THREE.BufferAttribute(scales, 1));
-  const sprite = createStarSpriteTexture();
+  const sprite = createStarSpriteTexture({ size: 64, exponent: 1.35, gain: 1.08 });
   const material = new THREE.PointsMaterial({
     map: sprite,
     size: 0.42,
@@ -82,6 +52,7 @@ function createStarfield(): THREE.Points {
     opacity: 0.86,
     alphaTest: 0.02,
     depthWrite: false,
+    fog: false,
   });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
@@ -144,6 +115,7 @@ function createSkyShell(): THREE.Mesh {
     side: THREE.BackSide,
     depthWrite: false,
     depthTest: true,
+    fog: false,
   });
   material.userData.ownedTexture = texture;
   const shell = new THREE.Mesh(geometry, material);
@@ -168,6 +140,7 @@ function createOrbitalTrail(): THREE.LineLoop {
     transparent: true,
     opacity: 0.34,
     depthWrite: false,
+    fog: false,
   });
   const trail = new THREE.LineLoop(geometry, material);
   trail.name = 'observatory-exterior-orbital-trail';
@@ -183,6 +156,7 @@ function createMeteor(): THREE.Line<THREE.BufferGeometry, THREE.LineBasicMateria
     transparent: true,
     opacity: 0,
     depthWrite: false,
+    fog: false,
   });
   const meteor = new THREE.Line(geometry, material);
   meteor.name = 'observatory-exterior-shooting-star';
@@ -213,7 +187,6 @@ export function createSpaceBackground(): SpaceBackground {
     const z = -58 - Math.cos(angle) * 6;
     meteorStart.set(x, y, z);
     meteorDirection.set(-0.62, -0.08, 0.34).normalize();
-    meteorEnd.copy(meteorStart).addScaledVector(meteorDirection, -5.5);
     meteorPosition.setXYZ(0, 0, 0, 0);
     meteorEnd.copy(meteorDirection).multiplyScalar(-5.5);
     meteorPosition.setXYZ(1, meteorEnd.x, meteorEnd.y, meteorEnd.z);
@@ -250,23 +223,7 @@ export function createSpaceBackground(): SpaceBackground {
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
-    root.traverse((object) => {
-      if (
-        object instanceof THREE.Mesh ||
-        object instanceof THREE.Line ||
-        object instanceof THREE.LineLoop ||
-        object instanceof THREE.Points
-      ) {
-        object.geometry.dispose();
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) {
-          for (const value of Object.values(material)) {
-            if (value instanceof THREE.Texture) value.dispose();
-          }
-          material.dispose();
-        }
-      }
-    });
+    disposeObjectTree(root);
     root.removeFromParent();
   };
   return { root, update, dispose };

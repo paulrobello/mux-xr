@@ -9,7 +9,7 @@ import {
   type WeatherReport,
 } from './weather-data';
 import { createDirectWeatherFetcher } from './weather-provider';
-import { disposeOwned, type SpatialWidget } from './widget';
+import { disposeOwned, markWidgetClose, type SpatialWidget } from './widget';
 
 export const WEATHER_KIND = 'weather';
 /** NWS updates its grids about hourly and the server caches ten minutes. */
@@ -140,6 +140,8 @@ interface IconKit {
   rain: THREE.MeshStandardMaterial;
   snow: THREE.MeshStandardMaterial;
   boltMaterial: THREE.MeshStandardMaterial;
+  /** The animated main icon's own bolt, so its flicker never reaches the still day tiles. */
+  mainBoltMaterial: THREE.MeshStandardMaterial;
   dispose(): void;
 }
 
@@ -177,6 +179,7 @@ function createIconKit(envMap: THREE.Texture | null): IconKit {
     rain: lit(RAIN, RAIN, 0.5),
     snow: lit(SNOW, SNOW, 0.4),
     boltMaterial: lit(BOLT, BOLT, 0.9),
+    mainBoltMaterial: lit(BOLT, BOLT, 0.9),
   };
   return {
     ...kit,
@@ -193,7 +196,12 @@ interface WeatherIcon {
 }
 
 /** Builds one icon about 0.1 m across at scale 1, centred on its group's origin. */
-function buildIcon(kit: IconKit, kind: WeatherIconKind, isDay: boolean): WeatherIcon {
+function buildIcon(
+  kit: IconKit,
+  kind: WeatherIconKind,
+  isDay: boolean,
+  boltMaterial: THREE.MeshStandardMaterial,
+): WeatherIcon {
   const group = new THREE.Group();
   group.name = `weather-icon-${kind}`;
   const movers: Array<(t: number) => void> = [];
@@ -293,7 +301,7 @@ function buildIcon(kit: IconKit, kind: WeatherIconKind, isDay: boolean): Weather
       break;
     case 'thunder': {
       cloud(kit.stormCloud, 0, 0.014);
-      const bolt = new THREE.Mesh(kit.bolt, kit.boltMaterial);
+      const bolt = new THREE.Mesh(kit.bolt, boltMaterial);
       bolt.position.set(0, -0.022, 0.02);
       group.add(bolt);
       falling(kit.drop, kit.rain, 3, 1.2, false);
@@ -301,7 +309,7 @@ function buildIcon(kit: IconKit, kind: WeatherIconKind, isDay: boolean): Weather
       movers.push((t) => {
         const phase = t % 3.2;
         bolt.visible = !(phase > 2.6 && phase < 2.7) && !(phase > 2.8 && phase < 2.85);
-        kit.boltMaterial.emissiveIntensity = phase < 0.15 ? 1.6 : 0.9;
+        boltMaterial.emissiveIntensity = phase < 0.15 ? 1.6 : 0.9;
       });
       break;
     }
@@ -431,7 +439,7 @@ export function createWeatherWidget(
   const close = createScalableLabel('×', CLOSE, CLOSE, { background: '#223946' });
   close.name = 'weather-close';
   close.position.set(WEATHER_WIDTH / 2 - CLOSE / 2 - 0.006, TOP - CLOSE / 2 - 0.006, 0.04);
-  close.userData.inputAction = 'closeWidget';
+  markWidgetClose(close);
   close.userData.helpText = 'Close the weather';
   root.add(close);
 
@@ -521,7 +529,12 @@ export function createWeatherWidget(
   const setIcon = (slot: THREE.Group, kind: WeatherIconKind | null, isDay: boolean) => {
     slot.clear();
     if (!kind) return null;
-    const icon = buildIcon(kit, kind, isDay);
+    const icon = buildIcon(
+      kit,
+      kind,
+      isDay,
+      slot === iconSlot ? kit.mainBoltMaterial : kit.boltMaterial,
+    );
     slot.add(icon.group);
     tag(icon.group);
     return icon;
@@ -542,7 +555,7 @@ export function createWeatherWidget(
     }
     // Status messages have no icon or temperature, so they start at the left edge.
     summary.position.x = view.temp ? TEXT_X + TEXT_WIDTH / 2 : LEFT + TEXT_WIDTH / 2;
-    summary.position.y = view.temp ? -0.024 : 0.0;
+    summary.position.y = (view.temp ? -0.024 : 0) + LIFT;
     for (const [index, tile] of tiles.entries()) {
       const day = view.days[index];
       const shown = !!day;
@@ -573,7 +586,15 @@ export function createWeatherWidget(
     const target = zip;
     inFlight = true;
     nextPollAt = Number.POSITIVE_INFINITY;
-    void fetchWeather(target)
+    const fetcher = fetchWeather;
+    const request = (): ReturnType<WeatherFetcher> => {
+      try {
+        return fetcher(target);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    };
+    void request()
       .catch(() => ({ ok: false as const, code: 'unavailable' as const }))
       .then((result) => {
         if (token !== generation) return;

@@ -13,7 +13,7 @@ import {
   toggleRun,
 } from './timer-state';
 import { applyUIEnvironment } from './ui-environment';
-import { disposeOwned, type SpatialWidget } from './widget';
+import { disposeOwned, markWidgetClose, type SpatialWidget } from './widget';
 
 // 0.27 m leaves 15 mm to each clock body once centred in the actual gap (see the registry).
 export const TIMER_WIDTH = 0.27;
@@ -75,7 +75,15 @@ function setText(label: THREE.Mesh, text: string): void {
   if (label.userData.labelText !== text) updateScalableLabel(label, text);
 }
 
-export function createTimerWidget(envMap: THREE.Texture | null = null): SpatialWidget {
+export interface TimerWidgetOptions {
+  /** Called when the close control is activated; the host removes the widget. */
+  onClose?: () => void;
+}
+
+export function createTimerWidget(
+  envMap: THREE.Texture | null = null,
+  options: TimerWidgetOptions = {},
+): SpatialWidget {
   const widgetId = `timer-${nextTimerId++}`;
   const root = new THREE.Group();
   root.name = widgetId;
@@ -137,7 +145,7 @@ export function createTimerWidget(envMap: THREE.Texture | null = null): SpatialW
   const close = createScalableLabel('×', CLOSE_SIZE, CLOSE_SIZE, { background: BUTTON_BACKGROUND });
   close.name = 'timer-close';
   close.position.set(TIMER_WIDTH / 2 - CLOSE_SIZE / 2, TIMER_HEIGHT / 2 - CLOSE_SIZE / 2, 0.034);
-  close.userData.inputAction = 'closeWidget';
+  markWidgetClose(close);
   close.userData.helpText = 'Close the timer';
   root.add(close);
 
@@ -284,6 +292,10 @@ export function createTimerWidget(envMap: THREE.Texture | null = null): SpatialW
 
   const activate = (target: THREE.Object3D): void => {
     if (disposed) return;
+    if (target === close) {
+      options.onClose?.();
+      return;
+    }
     const nowMs = Date.now();
     switch (target.userData.timerCommand) {
       case 'toggleMode':

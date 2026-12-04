@@ -17,7 +17,7 @@ vi.mock('troika-three-text', async (importOriginal) => {
   };
 });
 
-import { frameSize } from '@par/xr-workspace';
+import { frameSize, isWidgetCloseControl } from '@par/xr-workspace';
 import {
   createPictureThumbnail,
   loadPictureUrl,
@@ -463,7 +463,9 @@ describe('picture frame widget', () => {
         widgetId: 'pic-1',
         pictureId: 'pic-1',
       });
-      expect(getAction(widget.root.getObjectByName('picture-close'))?.type).toBe('closeWidget');
+      const close = widget.root.getObjectByName('picture-close') as THREE.Object3D;
+      expect(getAction(close)?.type).toBe('widgetControl');
+      expect(isWidgetCloseControl(close)).toBe(true);
       const disposeTexture = vi.spyOn(texture, 'dispose');
       widget.dispose();
       expect(disposeTexture).toHaveBeenCalled();

@@ -2,6 +2,7 @@ import {
   accentColorOrNull,
   createEnvironmentController,
   createSpaceBackground,
+  disposeObjectTree,
   type EnvironmentFactory,
   type EnvironmentSource,
   resolveEnvironmentAccent,
@@ -117,31 +118,6 @@ function applyObservatoryPlanetTexture(
   return replaced;
 }
 
-function disposeObjectResources(
-  root: THREE.Object3D,
-  extraTextures: Iterable<THREE.Texture> = [],
-): void {
-  const textures = new Set<THREE.Texture>(extraTextures);
-  const materials = new Set<THREE.Material>();
-  root.traverse((child) => {
-    if (
-      !(child instanceof THREE.Mesh) &&
-      !(child instanceof THREE.Line) &&
-      !(child instanceof THREE.Points)
-    )
-      return;
-    child.geometry.dispose();
-    for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
-      materials.add(material);
-      for (const value of Object.values(material)) {
-        if (value instanceof THREE.Texture) textures.add(value);
-      }
-    }
-  });
-  for (const texture of textures) texture.dispose();
-  for (const material of materials) material.dispose();
-}
-
 /** Authored observatory materials that carry its cyan accent glow. */
 const OBSERVATORY_ACCENT_MATERIALS = new Set(['observatory_cool_low', 'observatory_display_low']);
 
@@ -216,7 +192,7 @@ export async function loadObservatory(
     signal?.removeEventListener('abort', dispose);
     if (root) {
       workspace.scene.remove(root);
-      disposeObjectResources(root, ownedTextures);
+      disposeObjectTree(root, ownedTextures);
       ownedTextures.clear();
       root = null;
     }
@@ -241,7 +217,7 @@ export async function loadObservatory(
   try {
     const gltf = await new GLTFLoader().loadAsync('/assets/observatory.glb');
     if (disposed) {
-      disposeObjectResources(gltf.scene);
+      disposeObjectTree(gltf.scene);
       return dispose;
     }
     root = gltf.scene;

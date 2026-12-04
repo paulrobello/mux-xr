@@ -128,20 +128,26 @@ describe('environment manager', () => {
     expect(liveRoots(scene)).toEqual([]);
   });
 
-  it('rebuilds the active environment once per environment accent change', () => {
+  it('retints the active environment in place once per environment accent change', () => {
     const { workspace, set, created, factories } = harness();
     const stop = createEnvironmentManager(workspace, factories);
     set({ background: 'hangar' });
-    expect(created.map((entry) => entry.accent)).toEqual([null]);
+    const [{ instance }] = created;
+    const setAccent = vi.spyOn(instance as Required<EnvironmentInstance>, 'setAccent');
+    const tints = (): Array<string | null> =>
+      setAccent.mock.calls.map(([accent]) =>
+        accent ? `#${(accent as THREE.Color).getHexString()}` : null,
+      );
     set({ accentColor: '#ff672f' });
     set({ xrMode: 'vr' });
-    expect(created.map((entry) => entry.accent)).toEqual([null, '#ff672f']);
-    expect(created[0].dispose).toHaveBeenCalledTimes(1);
+    expect(tints()).toEqual(['#ff672f']);
     set({ environmentAccentColor: '#22a55a' });
     set({ accentColor: '#3b82f6' });
-    expect(created.map((entry) => entry.accent)).toEqual([null, '#ff672f', '#22a55a']);
+    expect(tints()).toEqual(['#ff672f', '#22a55a']);
     set({ environmentAccentColor: '', accentColor: '' });
-    expect(created.at(-1)?.accent).toBeNull();
+    expect(tints().at(-1)).toBeNull();
+    expect(created).toHaveLength(1);
+    expect(created[0].dispose).not.toHaveBeenCalled();
     stop();
   });
 

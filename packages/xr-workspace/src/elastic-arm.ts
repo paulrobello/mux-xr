@@ -41,69 +41,115 @@ export interface ArmPulse {
 /** Pulse state that draws nothing: the head sits past the wrist and the intensity is zero. */
 export const ARM_PULSE_OFF: ArmPulse = { head: 1.5, width: 0.18, intensity: 0 };
 
-/**
- * Wires `material` to the elastic arm's `aArmT` attribute so a pulse rides the arm's own emissive
- * colour. Returns the live uniform: mutate its x/y/z (head, width, intensity) per frame.
- */
+type ShaderHook = (
+  shader: THREE.WebGLProgramParametersWithUniforms,
+  renderer: THREE.WebGLRenderer,
+) => void;
+
+interface ShaderPatch {
+  key: string;
+  apply: ShaderHook;
+}
+
+interface ShaderPatches {
+  baseCompile: ShaderHook;
+  baseKey: (() => string) | null;
+  patches: Map<string, ShaderPatch>;
+}
+
+// Each arm helper owns one named patch; the material's hook is rebuilt from all of them so the
+// helpers compose in any order and re-applying one replaces rather than stacks it.
+const shaderPatches = new WeakMap<THREE.Material, ShaderPatches>();
+
+function setShaderPatch(material: THREE.Material, name: string, patch: ShaderPatch | null): void {
+  let entry = shaderPatches.get(material);
+  if (!entry) {
+    entry = {
+      baseCompile: material.onBeforeCompile,
+      baseKey:
+        material.customProgramCacheKey === THREE.Material.prototype.customProgramCacheKey
+          ? null
+          : material.customProgramCacheKey,
+      patches: new Map(),
+    };
+    shaderPatches.set(material, entry);
+  }
+  if (patch) entry.patches.set(name, patch);
+  else entry.patches.delete(name);
+  const { baseCompile, baseKey } = entry;
+  const patches = [...entry.patches.values()];
+  const key = patches.map((item) => item.key).join('|');
+  material.onBeforeCompile = (shader, renderer) => {
+    baseCompile.call(material, shader, renderer);
+    for (const item of patches) item.apply(shader, renderer);
+  };
+  material.customProgramCacheKey = baseKey ? () => `${baseKey.call(material)}|${key}` : () => key;
+  material.needsUpdate = true;
+}
+
 const armPulseUniforms = new WeakMap<THREE.Material, THREE.Vector3>();
 
 /**
  * Wires `material` to the elastic arm's `aArmT` attribute so a pulse rides the arm's own emissive
  * colour. Returns the live uniform: mutate its x/y/z (head, width, intensity) per frame. Calling
- * it again on the same material re-attaches the hook and returns the same vector.
+ * it again on the same material re-installs the hook once and returns the same vector; it composes
+ * with {@link applyArmNearFade} in either order.
  */
 export function applyArmPulse(material: THREE.MeshStandardMaterial): THREE.Vector3 {
   const pulse =
     armPulseUniforms.get(material) ??
     new THREE.Vector3(ARM_PULSE_OFF.head, ARM_PULSE_OFF.width, ARM_PULSE_OFF.intensity);
-  const previousCompile = material.onBeforeCompile;
-  const previousKey = material.customProgramCacheKey;
-  material.onBeforeCompile = (shader, renderer) => {
-    previousCompile.call(material, shader, renderer);
-    shader.uniforms.uArmPulse = { value: pulse };
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nattribute float aArmT;\nvarying float vArmT;',
-      )
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvArmT = aArmT;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        '#include <common>\nvarying float vArmT;\nuniform vec3 uArmPulse;',
-      )
-      .replace(
-        '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += mix(emissive, vec3(1.0), 0.45) * uArmPulse.z * exp(-pow2((vArmT - uArmPulse.x) / max(uArmPulse.y, 1e-4)));',
-      );
-  };
-  material.customProgramCacheKey = () => `${previousKey?.call(material) ?? ''}|arm-pulse`;
   armPulseUniforms.set(material, pulse);
+  setShaderPatch(material, 'pulse', {
+    key: 'arm-pulse',
+    apply(shader) {
+      shader.uniforms.uArmPulse = { value: pulse };
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nattribute float aArmT;\nvarying float vArmT;',
+        )
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvArmT = aArmT;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          '#include <common>\nvarying float vArmT;\nuniform vec3 uArmPulse;',
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += mix(emissive, vec3(1.0), 0.45) * uArmPulse.z * exp(-pow2((vArmT - uArmPulse.x) / max(uArmPulse.y, 1e-4)));',
+        );
+    },
+  });
   return pulse;
 }
 
-/** Makes `material` fade out toward the eye. Call again after anything copies over the material. */
+/**
+ * Makes `material` fade out toward the eye, or with `false` makes it solid again. Composes with
+ * {@link applyArmPulse}; call again after anything copies over the material.
+ */
 export function applyArmNearFade(
   material: THREE.MeshStandardMaterial,
   fade: ArmNearFade | false,
 ): void {
   if (fade) {
-    const [near, far] = fade;
+    const near = fade[0].toFixed(3);
+    const far = fade[1].toFixed(3);
     material.transparent = true;
     material.depthWrite = true;
-    material.onBeforeCompile = (shader) => {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `diffuseColor.a *= smoothstep(${near.toFixed(3)}, ${far.toFixed(3)}, length(vViewPosition));\n#include <opaque_fragment>`,
-      );
-    };
-    material.customProgramCacheKey = () => `arm-near-fade:${near.toFixed(3)}:${far.toFixed(3)}`;
+    setShaderPatch(material, 'near-fade', {
+      key: `arm-near-fade:${near}:${far}`,
+      apply(shader) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          `diffuseColor.a *= smoothstep(${near}, ${far}, length(vViewPosition));\n#include <opaque_fragment>`,
+        );
+      },
+    });
   } else {
     material.transparent = false;
-    material.onBeforeCompile = () => {};
-    material.customProgramCacheKey = () => '';
+    setShaderPatch(material, 'near-fade', null);
   }
-  material.needsUpdate = true;
 }
 
 const SEGMENTS = 24;
@@ -164,6 +210,8 @@ export function createElasticArm(material: THREE.Material): ElasticArm {
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
   const mesh = new THREE.Mesh(geometry, material);
   mesh.raycast = () => undefined;
+  // The arm is rebuilt every frame and spans hand to shoulder, so culling it saves nothing.
+  mesh.frustumCulled = false;
   mesh.renderOrder = ELASTIC_ARM_RENDER_ORDER;
 
   const midpoint = new THREE.Vector3();
@@ -342,7 +390,6 @@ export function createElasticArm(material: THREE.Material): ElasticArm {
     writeVertex(endCap, wrist, endDelta);
     (geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (geometry.getAttribute('normal') as THREE.BufferAttribute).needsUpdate = true;
-    geometry.computeBoundingSphere();
     mesh.visible = shown;
   };
   return {

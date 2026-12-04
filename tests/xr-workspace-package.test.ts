@@ -286,6 +286,32 @@ describe('radial stick navigation', () => {
     expect(nav.confirm()).toBeNull();
   });
 
+  it('steers only from the owning controller', () => {
+    const menu = stubMenu();
+    const nav = makeNav(menu);
+    nav.update('right', { x: 0, y: 0, pressed: true });
+    nav.update('right', { x: 0, y: 0, pressed: false });
+    menu.interactive = true;
+    nav.update('right', { x: 0, y: -1, pressed: false });
+    menu.setHovered.mockClear();
+    nav.update('left', { x: 1, y: 0, pressed: false });
+    expect(menu.setHovered).not.toHaveBeenCalled();
+    expect(nav.choice()).toBe('alpha');
+    expect(nav.selectionFor('right', null)).toBe('alpha');
+  });
+
+  it('keeps a separate click latch per controller', () => {
+    const menu = stubMenu();
+    const nav = makeNav(menu);
+    nav.update('right', { x: 0, y: 0, pressed: true });
+    nav.update('left', { x: 0, y: 0, pressed: false });
+    nav.update('right', { x: 0, y: 0, pressed: true });
+    expect(menu.isOpen).toBe(true);
+    expect(nav.owns('right')).toBe(true);
+    nav.update('left', { x: 0, y: 0, pressed: true });
+    expect(menu.isOpen).toBe(false);
+  });
+
   it('ends navigation ownership when the host closes the menu', () => {
     const menu = stubMenu();
     const nav = makeNav(menu);

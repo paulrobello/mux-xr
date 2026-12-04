@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createScalableLabel, updateScalableLabel } from './labels';
 import { applyUIEnvironment } from './ui-environment';
-import { disposeOwned, type SpatialWidget } from './widget';
+import { disposeOwned, markWidgetClose, type SpatialWidget } from './widget';
 
 /** A sample of frame pacing. Send samples at about 2 Hz for a 20-second history. */
 export interface PerfSample {
@@ -199,7 +199,7 @@ export function createPerfGaugeWidget(
   const close = createScalableLabel('×', 0.05, 0.05, { background: '#223946' });
   close.name = 'perf-gauge-close';
   close.position.set(PERF_GAUGE_WIDTH / 2 - 0.05 / 2, TOP - 0.05 / 2, 0.04);
-  close.userData.inputAction = 'closeWidget';
+  markWidgetClose(close);
   close.userData.helpText = 'Close the performance gauge';
   root.add(close);
 

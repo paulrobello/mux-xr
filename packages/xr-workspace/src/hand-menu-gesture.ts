@@ -33,6 +33,7 @@ export function createHandMenuGesture(): HandMenuGesture {
   // After firing or losing tracking, the source must show neutral again.
   const holds = new Map<XRInputSource, number | null>();
   let previousTime: number | undefined;
+  const sources: XRInputSource[] = [];
   return {
     update(frame, reference, timeSeconds, enabled = true) {
       if (
@@ -43,7 +44,8 @@ export function createHandMenuGesture(): HandMenuGesture {
         holds.clear();
       previousTime = timeSeconds;
       if (!enabled) return;
-      const sources = Array.from(frame.session.inputSources);
+      sources.length = 0;
+      for (const source of frame.session.inputSources) sources.push(source);
       for (const source of holds.keys()) {
         if (!sources.includes(source)) holds.delete(source);
       }

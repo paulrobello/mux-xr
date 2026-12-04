@@ -62,11 +62,14 @@ export function createPictureWidget(
   ctx: WidgetContext,
   options: Parameters<typeof createPictureFrameWidget>[1] = {},
 ): ReturnType<typeof createPictureFrameWidget> {
-  return subscribed(createPictureFrameWidget(ctx.envMap, options), (widget) => [
-    ctx.channels.textureAnisotropy.subscribe((anisotropy) =>
-      widget.setTextureAnisotropy(anisotropy),
-    ),
-  ]);
+  return subscribed(
+    createPictureFrameWidget(ctx.envMap, { onClose: ctx.closeWidget, ...options }),
+    (widget) => [
+      ctx.channels.textureAnisotropy.subscribe((anisotropy) =>
+        widget.setTextureAnisotropy(anisotropy),
+      ),
+    ],
+  );
 }
 
 /** Entry order is the Widgets panel order. */
@@ -75,13 +78,15 @@ export const WIDGET_REGISTRY = [
     kind: 'digital-clock',
     displayName: 'Digital clock',
     spawnOffset: [-0.45, 0.3, -1.25],
-    create: ({ envMap }) => createClockWidget('digital-clock', envMap),
+    create: ({ envMap, closeWidget }) =>
+      createClockWidget('digital-clock', envMap, { onClose: closeWidget }),
   },
   {
     kind: 'analog-clock',
     displayName: 'Analog clock',
     spawnOffset: [0.45, 0.3, -1.25],
-    create: ({ envMap }) => createClockWidget('analog-clock', envMap),
+    create: ({ envMap, closeWidget }) =>
+      createClockWidget('analog-clock', envMap, { onClose: closeWidget }),
   },
   {
     kind: 'agent-board',
@@ -105,7 +110,7 @@ export const WIDGET_REGISTRY = [
     displayName: 'Timer',
     // Centred in the gap between the clock bodies (-0.14 to 0.16, so x +0.01); the widget is 0.27 m wide.
     spawnOffset: [0.01, 0.3, -1.25],
-    create: ({ envMap }) => createTimerWidget(envMap),
+    create: ({ envMap, closeWidget }) => createTimerWidget(envMap, { onClose: closeWidget }),
   },
   {
     kind: 'bell-feed',
@@ -127,7 +132,7 @@ export const WIDGET_REGISTRY = [
     spawnScale: 0.9,
     faceViewer: true,
     create: (ctx) =>
-      subscribed(createPerfGaugeWidget(ctx.envMap), (widget) => [
+      subscribed(createPerfGaugeWidget(ctx.envMap, { onClose: ctx.closeWidget }), (widget) => [
         ctx.channels.perfSample.subscribe((sample) => widget.setPerfSample(sample)),
         ctx.channels.perfReset.subscribe(() => widget.resetPerf()),
       ]),
@@ -199,7 +204,10 @@ export const WIDGET_REGISTRY = [
     faceViewer: true,
     create: (ctx) =>
       subscribed(
-        createWeatherWidget(ctx.envMap, { fetchWeather: weatherFetcher(ctx.host) }),
+        createWeatherWidget(ctx.envMap, {
+          fetchWeather: weatherFetcher(ctx.host),
+          onClose: ctx.closeWidget,
+        }),
         (widget) => [ctx.channels.weatherZip.subscribe((zip) => widget.setWeatherZip(zip))],
       ),
   },
@@ -294,7 +302,7 @@ export const WIDGET_REGISTRY = [
     multiInstance: true,
     faceViewer: true,
     // The menu starts dictation; Pin as note creates each note with its text.
-    create: ({ envMap }) => createStickyNoteWidget(envMap),
+    create: ({ envMap, closeWidget }) => createStickyNoteWidget(envMap, { onClose: closeWidget }),
   },
 ] as const satisfies readonly WidgetEntry[];
 

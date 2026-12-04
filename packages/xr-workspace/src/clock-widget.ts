@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { tagAccentMaterial } from './accent-colors';
 import { createScalableLabel, updateScalableLabel } from './labels';
 import { applyUIEnvironment } from './ui-environment';
-import { disposeOwned, type SpatialWidget } from './widget';
+import { disposeOwned, markWidgetClose, type SpatialWidget } from './widget';
 
 /** The two clock faces. Each is its own widget kind with its own saved pose. */
 export type ClockKind = 'digital-clock' | 'analog-clock';
@@ -43,9 +43,15 @@ function digitalText(now: Date): string {
  * so the hands follow the wall clock and a dropped frame never drifts them. `envMap` lights the
  * body and may be shared between widgets, in which case the caller owns it.
  */
+export interface ClockWidgetOptions {
+  /** Called when the close control is activated; the host removes the widget. */
+  onClose?: () => void;
+}
+
 export function createClockWidget(
   kind: ClockKind,
   envMap: THREE.Texture | null = null,
+  options: ClockWidgetOptions = {},
 ): SpatialWidget {
   const widgetId = `clock-widget-${nextWidgetId++}`;
   const root = new THREE.Group();
@@ -80,7 +86,7 @@ export function createClockWidget(
   const close = createScalableLabel('×', 0.055, 0.055, { background: '#223946' });
   close.name = 'clock-close';
   close.position.set(width / 2 - 0.055 / 2, height / 2 - 0.055 / 2, 0.04);
-  close.userData.inputAction = 'closeWidget';
+  markWidgetClose(close);
   close.userData.helpText = 'Close this clock widget';
   root.add(close);
 
@@ -182,5 +188,8 @@ export function createClockWidget(
     root.clear();
   };
   update(Date.now());
-  return { root, update, dispose };
+  const activate = (target: THREE.Object3D): void => {
+    if (!disposed && target === close) options.onClose?.();
+  };
+  return { root, update, dispose, activate };
 }

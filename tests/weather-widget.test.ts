@@ -201,4 +201,71 @@ describe('weather widget', () => {
     expect(disposed).toHaveBeenCalledTimes(1);
     expect(widget.root.children).toHaveLength(0);
   });
+
+  it('keeps the summary on the same row offset with or without a temperature', async () => {
+    let answer: WeatherResult = { ok: true, status: { state: 'unknown-zip' } };
+    const fetchWeather = vi.fn<WeatherFetcher>(async () => answer);
+    const widget = createWeatherWidget(null, { fetchWeather, pageHidden: () => false });
+    const summary = widget.root.getObjectByName('weather-summary') as THREE.Object3D;
+    const detail = widget.root.getObjectByName('weather-detail') as THREE.Object3D;
+    const statusY = summary.position.y;
+    answer = { ok: true, status: { state: 'ok', report: REPORT } };
+    widget.setWeatherZip?.('95814');
+    await flush();
+    expect(text(widget.root, 'weather-temp')).toBe('71°');
+    expect(summary.position.y - detail.position.y).toBeCloseTo(0.034, 6);
+    expect(statusY - summary.position.y).toBeCloseTo(0.024, 6);
+    widget.dispose();
+  });
+
+  it('flickers only the main thunder icon, never the still day tiles', async () => {
+    const fetchWeather = vi.fn<WeatherFetcher>(async () => ({
+      ok: true,
+      status: {
+        state: 'ok',
+        report: { ...REPORT, now: { ...REPORT.now, summary: 'Thunderstorms' } },
+      },
+    }));
+    const widget = createWeatherWidget(null, { fetchWeather, pageHidden: () => false });
+    widget.setWeatherZip?.('95814');
+    await flush();
+    const bolt = (parent: THREE.Object3D | undefined): THREE.MeshStandardMaterial => {
+      const mesh = parent
+        ?.getObjectByName('weather-icon-thunder')
+        ?.children.find(
+          (child) =>
+            ((child as THREE.Mesh).geometry as THREE.BufferGeometry)?.type === 'ExtrudeGeometry',
+        ) as THREE.Mesh | undefined;
+      if (!mesh) throw new Error('bolt missing');
+      return mesh.material as THREE.MeshStandardMaterial;
+    };
+    const main = bolt(widget.root.getObjectByName('weather-icon-slot'));
+    const tile = bolt(widget.root.getObjectByName('weather-day-1-icon'));
+    expect(main).not.toBe(tile);
+    widget.update(3_250);
+    expect(main.emissiveIntensity).toBe(1.6);
+    expect(tile.emissiveIntensity).toBe(0.9);
+    widget.dispose();
+  });
+
+  it('keeps polling after a fetcher that throws synchronously', async () => {
+    let calls = 0;
+    const fetchWeather = vi.fn<WeatherFetcher>(() => {
+      calls += 1;
+      if (calls === 1) throw new Error('boom');
+      return Promise.resolve({ ok: true, status: { state: 'ok', report: REPORT } });
+    });
+    const widget = createWeatherWidget(null, {
+      fetchWeather,
+      retryMs: 1,
+      pageHidden: () => false,
+    });
+    widget.setWeatherZip?.('95814');
+    await flush();
+    widget.update(Date.now() + 10);
+    await flush();
+    expect(fetchWeather).toHaveBeenCalledTimes(2);
+    expect(text(widget.root, 'weather-temp')).toBe('71°');
+    widget.dispose();
+  });
 });

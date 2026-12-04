@@ -32,6 +32,9 @@ export function createXrRadialMenu<Action extends string>(
   const gesture = createHandMenuGesture();
   const pointer = createPointer();
   const aim = new THREE.Object3D();
+  const sources: XRInputSource[] = [];
+  const beams: PlacementRayTarget[] = [];
+  const beamPool: PlacementRayTarget[] = [];
   const dot = new THREE.Mesh(
     new THREE.SphereGeometry(0.0035, 10, 8),
     new THREE.MeshBasicMaterial({ color: 0xffd091, depthTest: false, depthWrite: false }),
@@ -119,7 +122,9 @@ export function createXrRadialMenu<Action extends string>(
       let opening: XRInputSource | undefined;
       let gripHeld = busy;
       let sticksDown = 0;
-      for (const source of frame.session.inputSources) {
+      sources.length = 0;
+      for (const source of frame.session.inputSources) sources.push(source);
+      for (const source of sources) {
         const pad = source.gamepad;
         if (!pad || source.hand || !source.gripSpace || !pad.buttons[3]) continue;
         gripHeld ||= !!pad.buttons[1]?.pressed;
@@ -129,14 +134,14 @@ export function createXrRadialMenu<Action extends string>(
         pressed.set(source, down);
       }
       for (const source of pressed.keys()) {
-        if (!Array.from(frame.session.inputSources).includes(source)) {
+        if (!sources.includes(source)) {
           pressed.delete(source);
           triggerStart.delete(source);
           if (selecting === source) selecting = undefined;
         }
       }
       const toggle = gesture.update(frame, reference, time, !gripHeld && (!owner || !!owner.hand));
-      if (owner && !Array.from(frame.session.inputSources).includes(owner)) close();
+      if (owner && !sources.includes(owner)) close();
       const handPose = owner?.hand && frame.getPose(owner.targetRaySpace, reference);
       if (owner?.hand) {
         const wrist = owner.hand.get('wrist');
@@ -149,9 +154,7 @@ export function createXrRadialMenu<Action extends string>(
       }
       if (
         requested &&
-        (menu?.root.visible ||
-          time - requested.time > 1 ||
-          !Array.from(frame.session.inputSources).includes(requested.source))
+        (menu?.root.visible || time - requested.time > 1 || !sources.includes(requested.source))
       )
         requested = undefined;
       const candidate =
@@ -202,9 +205,9 @@ export function createXrRadialMenu<Action extends string>(
         });
         if (menu.interactive) {
           root.updateWorldMatrix(true, true);
-          const beams: PlacementRayTarget[] = [];
+          beams.length = 0;
           rayActions.clear();
-          for (const source of frame.session.inputSources) {
+          for (const source of sources) {
             if (source.hand || !source.gamepad) continue;
             const pose = frame.getPose(source.targetRaySpace, reference);
             if (!pose) continue;
@@ -213,18 +216,26 @@ export function createXrRadialMenu<Action extends string>(
             const hit = pointer.castFrom(aim, [menu.root]);
             const action = hit && menu.actionAt(hit.object);
             if (action) rayActions.set(source, action);
-            beams.push({
-              source,
-              origin: aim.position.clone(),
-              direction: new THREE.Vector3(0, 0, -1).applyQuaternion(aim.quaternion),
-              distance: hit?.distance ?? 0.8,
-              contact: !!action,
-              valid: true,
-            });
+            if (!beamPool[beams.length])
+              beamPool.push({
+                source,
+                origin: new THREE.Vector3(),
+                direction: new THREE.Vector3(),
+                distance: 0,
+                contact: false,
+                valid: true,
+              });
+            const beam = beamPool[beams.length];
+            beam.source = source;
+            beam.origin.copy(aim.position);
+            beam.direction.set(0, 0, -1).applyQuaternion(aim.quaternion);
+            beam.distance = hit?.distance ?? 0.8;
+            beam.contact = !!action;
+            beams.push(beam);
           }
           controllerRays.update(beams);
-          const hovered =
-            nav?.choice() ?? rayActions.get(owner) ?? rayActions.values().next().value ?? 'cancel';
+          // The owner's trigger confirms this, so the highlight shows exactly what it would select.
+          const hovered = nav?.selectionFor(owner, rayActions.get(owner) ?? null) ?? 'cancel';
           menu.setHovered(selecting ? (triggerStart.get(selecting)?.action ?? null) : hovered);
         }
       }

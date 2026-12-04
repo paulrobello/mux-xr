@@ -29,18 +29,29 @@ vi.mock('troika-three-text', async (importOriginal) => {
   };
 });
 
-import { UI_ENV_MAP_INTENSITY } from '@par/xr-workspace';
+import { isWidgetCloseControl, UI_ENV_MAP_INTENSITY } from '@par/xr-workspace';
 import { getAction } from '../src/xr/panel-actions';
 import { createClockWidget } from '../src/xr/widgets';
 
 describe('clock widgets', () => {
+  it('routes its close control to onClose through activate', () => {
+    const onClose = vi.fn();
+    const widget = createClockWidget('analog-clock', null, { onClose });
+    widget.activate?.(widget.root.getObjectByName('clock-close') as THREE.Object3D);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    widget.dispose();
+    widget.activate?.(widget.root);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('creates bounded, identifiable digital widgets with close metadata', () => {
     const widget = createClockWidget('digital-clock');
     expect(widget.root.userData.widgetKind).toBe('digital-clock');
     expect(widget.root.userData.scaleLimits).toEqual([0.25, 2]);
     expect(widget.root.userData.widgetId).toMatch(/^clock-widget-/);
     const close = widget.root.getObjectByName('clock-close');
-    expect(getAction(close)?.type).toBe('closeWidget');
+    expect(getAction(close)?.type).toBe('widgetControl');
+    expect(close && isWidgetCloseControl(close)).toBe(true);
     expect(close?.userData.helpText).toBe('Close this clock widget');
     expect(
       widget.root.children.every(

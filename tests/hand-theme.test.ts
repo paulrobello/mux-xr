@@ -146,3 +146,49 @@ describe('hand themes', () => {
     fallback.dispose();
   });
 });
+
+describe('hand flash', () => {
+  it('flashes a loaded hand and its wrist caps from the theme intensity and restores it', async () => {
+    const hand = createStandardHand({ loader: parsedLoader(), theme });
+    await hand.assetReady;
+    const targets = (['left', 'right'] as const).flatMap((side) => [
+      material(hand.root, `standard-hand-skin-${side}`),
+      material(hand.root, `standard-hand-wrist-cap-${side}`),
+    ]);
+    for (const target of targets) expect(target.emissiveIntensity).toBeCloseTo(0.08);
+    hand.setHandFlash(1);
+    for (const target of targets) expect(target.emissiveIntensity).toBeCloseTo(0.08 + 2.5);
+    hand.setHandFlash(0);
+    for (const target of targets) expect(target.emissiveIntensity).toBeCloseTo(0.08);
+    hand.dispose();
+  });
+
+  it('uses the same flash formula for the cartoon hand and keeps its theme intensity', () => {
+    const hand = createCartoonHand({ theme });
+    const skin = material(hand.root, 'cartoon-hand-skin');
+    hand.setHandFlash(0.5);
+    expect(skin.emissiveIntensity).toBeCloseTo(0.08 + 2.5 * 0.5);
+    hand.setTheme(null);
+    expect(skin.emissiveIntensity).toBeCloseTo(0.6 + 2.5 * 0.5);
+    hand.setHandFlash(0);
+    expect(skin.emissiveIntensity).toBeCloseTo(0.6);
+    hand.dispose();
+  });
+
+  it('keeps the arm pulse through reapplyArmMaterial', () => {
+    const hand = createCartoonHand({ armPulse: true, armNearFade: [0.2, 0.4] });
+    const arm = material(hand.root, 'elastic-hand-arm');
+    hand.reapplyArmMaterial();
+    hand.reapplyArmMaterial();
+    const shader = {
+      uniforms: {} as Record<string, unknown>,
+      vertexShader: '#include <common>\n#include <begin_vertex>',
+      fragmentShader:
+        '#include <common>\n#include <opaque_fragment>\n#include <emissivemap_fragment>',
+    } as unknown as Parameters<typeof arm.onBeforeCompile>[0];
+    arm.onBeforeCompile(shader, {} as never);
+    expect(shader.vertexShader.split('attribute float aArmT;').length).toBe(2);
+    expect(shader.fragmentShader).toContain('smoothstep(0.200, 0.400');
+    hand.dispose();
+  });
+});

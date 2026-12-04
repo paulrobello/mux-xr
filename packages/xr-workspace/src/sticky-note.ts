@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { tagAccentMaterial } from './accent-colors';
 import { createScalableLabel } from './labels';
 import { applyUIEnvironment } from './ui-environment';
-import { disposeOwned, type SpatialWidget } from './widget';
+import { disposeOwned, markWidgetClose, type SpatialWidget } from './widget';
 
 export const STICKY_NOTE_KIND = 'sticky-note';
 export const STICKY_NOTE_WIDTH = 0.34;
@@ -96,7 +96,7 @@ export function createStickyNoteWidget(
     STICKY_NOTE_HEIGHT / 2 - CORNER / 2,
     0.022,
   );
-  confirm.userData.inputAction = 'closeWidget';
+  markWidgetClose(confirm);
   confirm.userData.helpText = 'Press again to delete this note';
   confirm.visible = false;
   root.add(close, confirm);

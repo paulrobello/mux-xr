@@ -47,6 +47,8 @@ export interface ScalableLabelOptions {
   fontSize?: number;
   /** Stable id for automated checks; sets `name` and `userData.controlId`. */
   name?: string;
+  /** Text colour; white by default. Change it later with `setScalableLabelColor`. */
+  color?: THREE.ColorRepresentation;
 }
 
 interface LabelUserData {
@@ -56,14 +58,18 @@ interface LabelUserData {
   labelWrap: boolean;
   labelAlign: 'center' | 'left';
   labelFontSize?: number;
+  labelColor: THREE.ColorRepresentation;
   labelTextObject: Text;
-  labelBackgroundTexture: THREE.DataTexture;
+  /** The backplate texture; null when the label was built with `backplate: false`. */
+  labelBackgroundTexture: THREE.DataTexture | null;
   labelDisposed: boolean;
   labelResourcesFinalized: boolean;
   labelSyncPromise: Promise<void>;
   disposeLabel: () => void;
   /** Set by the text batcher while it draws this label's text. */
   labelBatchRelease?: () => void;
+  /** Set by the text batcher; marks its member data stale after a colour change. */
+  labelBatchInvalidate?: () => void;
 }
 
 type LabelRoot = THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> & {
@@ -107,7 +113,12 @@ function backgroundTexture(
     const rowRgb = bevelRow(fillRgb, y, textureSize);
     for (let x = 0; x < textureWidth; x += 1) {
       const edgePixel = border && (x < 2 || y < 2 || x >= textureWidth - 2 || y >= textureSize - 2);
-      data.set([...(edgePixel ? edgeRgb : rowRgb), 255], (y * textureWidth + x) * 4);
+      const rgb = edgePixel ? edgeRgb : rowRgb;
+      const offset = (y * textureWidth + x) * 4;
+      data[offset] = rgb[0] as number;
+      data[offset + 1] = rgb[1] as number;
+      data[offset + 2] = rgb[2] as number;
+      data[offset + 3] = 255;
     }
   }
   const texture = new THREE.DataTexture(data, textureWidth, textureSize, THREE.RGBAFormat);
@@ -157,6 +168,7 @@ function configureText(
   wrap: boolean,
   align: 'center' | 'left' = 'center',
   fontSize?: number,
+  color: THREE.ColorRepresentation = 0xffffff,
 ): void {
   const fitted = fitLabel(label, width, height, fontSize);
   const arrows: Record<string, string> = { '←': '⇦', '↑': '⇧', '→': '⇨', '↓': '⇩' };
@@ -181,7 +193,7 @@ function configureText(
   textMesh.whiteSpace = wrap || fitted.text.includes('\n') ? 'normal' : 'nowrap';
   textMesh.lineHeight = wrap || fitted.text.includes('\n') ? '1.1' : 'normal';
   textMesh.overflowWrap = 'break-word';
-  textMesh.color = 0xffffff;
+  textMesh.color = color;
   textMesh.depthOffset = -1;
   textMesh.position.set(left ? -(width * LABEL_MAX_WIDTH_RATIO) / 2 : 0, 0, LABEL_Z_OFFSET);
 }
@@ -215,17 +227,14 @@ export function createScalableLabel(
   const safeWidth = Math.max(width, 0.001);
   const safeHeight = Math.max(height, 0.001);
   const backplate = options.backplate ?? true;
-  const texture = backgroundTexture(
-    options.background ?? '#1c2a35',
-    safeWidth,
-    safeHeight,
-    options.border,
-  );
+  const texture = backplate
+    ? backgroundTexture(options.background ?? '#1c2a35', safeWidth, safeHeight, options.border)
+    : null;
   const root = new THREE.Mesh(
     new THREE.PlaneGeometry(safeWidth, safeHeight),
     new THREE.MeshBasicMaterial({
       color: 0xffffff,
-      map: backplate ? texture : null,
+      map: texture,
       transparent: true,
       opacity: backplate ? 1 : 0,
       depthWrite: false,
@@ -242,6 +251,7 @@ export function createScalableLabel(
     options.wrap ?? false,
     options.align ?? 'center',
     options.fontSize,
+    options.color,
   );
   textMesh.raycast = () => undefined;
   root.add(textMesh);
@@ -254,6 +264,7 @@ export function createScalableLabel(
   userData.labelWrap = options.wrap ?? false;
   userData.labelAlign = options.align ?? 'center';
   userData.labelFontSize = options.fontSize;
+  userData.labelColor = options.color ?? 0xffffff;
   userData.labelTextObject = textMesh;
   userData.labelBackgroundTexture = texture;
   userData.labelDisposed = false;
@@ -266,7 +277,7 @@ export function createScalableLabel(
     userData.labelBatchRelease?.();
     textMesh.visible = false;
     root.remove(textMesh);
-    texture.dispose();
+    texture?.dispose();
     root.geometry.dispose();
     root.material.dispose();
     const finalize = () => {
@@ -295,6 +306,7 @@ export function updateScalableLabel(root: THREE.Mesh, label: string): void {
     data.labelWrap ?? false,
     data.labelAlign ?? 'center',
     data.labelFontSize,
+    data.labelColor,
   );
   data.labelText = label;
   data.labelSyncPromise = syncText(
@@ -302,6 +314,21 @@ export function updateScalableLabel(root: THREE.Mesh, label: string): void {
     data.labelWidth ?? 0.2,
     data.labelHeight ?? 0.1,
   );
+}
+
+/**
+ * Recolours a label's text. The colour persists through later `updateScalableLabel` calls, and a
+ * text batcher drawing the label is told to rebuild its member data.
+ */
+export function setScalableLabelColor(
+  root: THREE.Object3D,
+  color: THREE.ColorRepresentation,
+): void {
+  const data = root.userData as Partial<LabelUserData>;
+  if (data.labelDisposed || !data.labelTextObject) return;
+  data.labelColor = color;
+  data.labelTextObject.color = color;
+  data.labelBatchInvalidate?.();
 }
 
 export function waitForLabelSync(root: THREE.Object3D): Promise<void> {

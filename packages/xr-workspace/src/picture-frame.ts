@@ -12,7 +12,7 @@ import {
 import { frameSize, PICTURE_LONG_EDGE, PLACEHOLDER_ASPECT } from './picture-sizing';
 import { measureStereoCanvases, type StereoDisparity } from './stereo-disparity';
 import { applyUIEnvironment } from './ui-environment';
-import { disposeOwned, type SpatialWidget } from './widget';
+import { disposeOwned, markWidgetClose, type SpatialWidget } from './widget';
 
 export const PICTURE_KIND = 'picture';
 export const PICTURE_PLACEHOLDER_TEXT = 'Add a picture';
@@ -276,7 +276,7 @@ export function createPictureFrameWidget(
   close.name = 'picture-close';
   // Sits on the frame's top-right corner so it never covers the picture.
   close.position.set(size.width / 2 + BORDER / 2, size.height / 2 + BORDER / 2, 0.012);
-  close.userData.inputAction = 'closeWidget';
+  markWidgetClose(close);
   close.userData.helpText = 'Close this picture frame';
   root.add(close);
   controls.push(close);

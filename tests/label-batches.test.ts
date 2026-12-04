@@ -136,6 +136,22 @@ describe('label text batches', () => {
     expect(label.userData.labelBatchRelease).toBeUndefined();
   });
 
+  it('rebuilds member data when a member label is recoloured', () => {
+    const { scene, labels, frame } = setup();
+    const root = new THREE.Group();
+    scene.add(root);
+    const label = fakeLabel();
+    root.add(label);
+    labels.add(label);
+    frame();
+    const batch = batchOf(root) as LabelTextBatch;
+    const revision = batch.revision;
+    (label.userData.labelBatchInvalidate as () => void)();
+    expect(batch.revision).toBe(revision + 1);
+    (label.userData.labelBatchRelease as () => void)();
+    expect(label.userData.labelBatchInvalidate).toBeUndefined();
+  });
+
   it('hides a member only once the batch has glyphs for it', () => {
     const { scene, labels, frame } = setup();
     const root = new THREE.Group();

@@ -61,6 +61,7 @@ import {
   LABEL_BEVEL_SHADOW,
   LABEL_FONT_URL,
   LABEL_SYMBOL_FONT_URL,
+  setScalableLabelColor,
   updateScalableLabel,
   waitForLabelSync,
 } from '@par/xr-workspace';
@@ -254,5 +255,42 @@ describe('scalable XR labels', () => {
     expect(geometryDispose).toHaveBeenCalledTimes(1);
     expect(materialDispose).toHaveBeenCalledTimes(1);
     expect(textureDispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('builds no backplate texture for a label without a backplate', async () => {
+    const root = createScalableLabel('Plain', 0.12, 0.035, { backplate: false });
+    expect(root.userData.labelBackgroundTexture).toBeNull();
+    expect((root.material as THREE.MeshBasicMaterial).map).toBeNull();
+    disposeScalableLabel(root);
+    await waitForLabelSync(root);
+  });
+
+  it('writes the backplate fill and border bytes', () => {
+    const root = createScalableLabel('Box', 0.1, 0.1, { background: '#ff0000', border: '#0000ff' });
+    const texture = root.userData.labelBackgroundTexture as THREE.DataTexture;
+    const data = texture.image.data as Uint8Array;
+    const width = texture.image.width;
+    const pixel = (x: number, y: number): number[] =>
+      Array.from(data.slice((y * width + x) * 4, (y * width + x) * 4 + 4));
+    expect(pixel(0, 32)).toEqual([0, 0, 255, 255]);
+    expect(pixel(width >> 1, 32)).toEqual([255, 0, 0, 255]);
+    disposeScalableLabel(root);
+  });
+
+  it('keeps a text colour from the options or the setter through later text updates', async () => {
+    const root = createScalableLabel('Tinted', 0.12, 0.035, { color: '#ffcc00' });
+    const text = root.userData.labelTextObject as MockTextLike;
+    expect(text.color).toBe('#ffcc00');
+    updateScalableLabel(root, 'Still tinted');
+    expect(text.color).toBe('#ffcc00');
+    const invalidate = vi.fn();
+    root.userData.labelBatchInvalidate = invalidate;
+    setScalableLabelColor(root, 0x00ff00);
+    expect(text.color).toBe(0x00ff00);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    updateScalableLabel(root, 'Green');
+    expect(text.color).toBe(0x00ff00);
+    await waitForLabelSync(root);
+    disposeScalableLabel(root);
   });
 });

@@ -299,8 +299,8 @@ try {
     'Analog clock did not change rendered pixels',
   );
   await page.screenshot({ path: join(TEST_ROOT, 'widgets-clocks.png') });
-  await target(page, 'closeWidget', { widgetId: 'clock-widget-1' });
-  await target(page, 'closeWidget', { widgetId: 'clock-widget-2' });
+  await target(page, 'widgetControl', { widgetId: 'clock-widget-1', widgetControl: 'close' });
+  await target(page, 'widgetControl', { widgetId: 'clock-widget-2', widgetControl: 'close' });
   await waitFor(
     async () =>
       (

@@ -9,7 +9,7 @@ import {
   createElasticArm,
   DEFAULT_ARM_NEAR_FADE,
 } from './elastic-arm';
-import { applyHandSurface, dimHandColor, type HandTheme } from './hand-colors';
+import { applyHandSurface, dimHandColor, type HandTheme, handFlashIntensity } from './hand-colors';
 import type { HandContactProbe } from './hand-contact';
 
 type HandSide = 'left' | 'right';
@@ -177,16 +177,13 @@ export function createCartoonHand(options: CartoonHandOptions = {}): CartoonHand
   mesh.raycast = () => undefined;
   const armMaterial = material.clone();
   const armNearFade = options.armNearFade ?? DEFAULT_ARM_NEAR_FADE;
-  // Hooks as they arrived, so reapplyArmMaterial can rebuild fade and pulse from a clean base
-  // instead of stacking wraps every re-application.
-  const armOriginalCompile = armMaterial.onBeforeCompile;
-  const armOriginalKey = armMaterial.customProgramCacheKey;
   applyArmNearFade(armMaterial, armNearFade);
   const arm = createElasticArm(armMaterial);
   arm.setVisible(options.arm ?? true);
   const armPulse = options.armPulse ? applyArmPulse(armMaterial) : null;
   let armGlow: THREE.Color | null = null;
   let handFlash = 0;
+  let handFlashBase = 0.6;
   let handTint: THREE.ColorRepresentation | null = null;
   let armTint: THREE.ColorRepresentation | null = null;
   let theme: HandTheme | null = options.theme ?? null;
@@ -206,6 +203,8 @@ export function createCartoonHand(options: CartoonHandOptions = {}): CartoonHand
     applyHandSurface(material, theme?.hand);
     applyHandSurface(armMaterial, theme?.sleeve);
     if (armGlow) armMaterial.emissive.copy(armGlow);
+    handFlashBase = material.emissiveIntensity;
+    material.emissiveIntensity = handFlashIntensity(handFlashBase, handFlash);
   };
   arm.mesh.name = 'elastic-hand-arm';
   root.add(mesh, arm.mesh);
@@ -582,11 +581,9 @@ export function createCartoonHand(options: CartoonHandOptions = {}): CartoonHand
     },
     setHandFlash(intensity) {
       handFlash = Math.min(1, Math.max(0, intensity));
-      material.emissiveIntensity = 0.6 * (1 + 2.5 * handFlash);
+      material.emissiveIntensity = handFlashIntensity(handFlashBase, handFlash);
     },
     reapplyArmMaterial() {
-      armMaterial.onBeforeCompile = armOriginalCompile;
-      armMaterial.customProgramCacheKey = armOriginalKey;
       applyArmNearFade(armMaterial, armNearFade);
       if (armPulse) applyArmPulse(armMaterial);
       if (armGlow) armMaterial.emissive.copy(armGlow);

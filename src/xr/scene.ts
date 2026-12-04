@@ -1402,13 +1402,7 @@ export function createWorkspaceScene(
     textureAnisotropy: Math.min(mutableState.filtering.anisotropy, maxAnisotropy()),
     weatherZip: mutableState.weatherZip,
   });
-  const widgetContext: WidgetContext = {
-    get envMap() {
-      return uiEnvironment.texture;
-    },
-    host: options.host ?? createBrowserHost(),
-    channels: widgetChannels,
-  };
+  const widgetHost = options.host ?? createBrowserHost();
   bellFeed.subscribe(() => widgetChannels.bellFeed.publish(bellFeed.entries()));
   const rosterDirectories = new Map<string, string>();
   let agentRosterSignature = '';
@@ -2399,9 +2393,9 @@ export function createWorkspaceScene(
       // Multi-instance widgets (pictures) restore from their own records, not from a pose.
       if (!pose || touchedWidgets.has(kind)) continue;
       if (isPlaceholderKey(kind) && !widgets.has(kind)) {
-        const widget = createPictureWidget(widgetContext, {
-          id: kind.slice(PICTURE_KIND.length + 1),
-        });
+        const widget = createWidgetWith((context) =>
+          createPictureWidget(context, { id: kind.slice(PICTURE_KIND.length + 1) }),
+        );
         mountWidget(PICTURE_KIND, widget, false);
         // A pose the store cannot apply falls back to the placeholder spot, never the origin.
         if (!validPose(pose)) placeWidget(kind, widget);
@@ -2418,11 +2412,14 @@ export function createWorkspaceScene(
           widgetPoseStore.remove(kind);
           continue;
         }
-        const widget = createStickyNoteWidget(uiEnvironment.texture, {
-          id,
-          text,
-          onRead: readStickyNote,
-        });
+        const widget = createWidgetWith((context) =>
+          createStickyNoteWidget(context.envMap, {
+            id,
+            text,
+            onRead: readStickyNote,
+            onClose: context.closeWidget,
+          }),
+        );
         mountWidget(STICKY_NOTE_KIND, widget, false);
         if (!validPose(pose)) placeWidget(kind, widget);
         else {
@@ -2440,11 +2437,14 @@ export function createWorkspaceScene(
     for (const [id, text] of Object.entries(savedNotes)) {
       const key = widgetKey(STICKY_NOTE_KIND, id);
       if (widgets.has(key) || touchedWidgets.has(key)) continue;
-      const widget = createStickyNoteWidget(uiEnvironment.texture, {
-        id,
-        text,
-        onRead: readStickyNote,
-      });
+      const widget = createWidgetWith((context) =>
+        createStickyNoteWidget(context.envMap, {
+          id,
+          text,
+          onRead: readStickyNote,
+          onClose: context.closeWidget,
+        }),
+      );
       saveWidgetPose(mountWidget(STICKY_NOTE_KIND, widget), widget);
     }
     widgetRestorePending = false;
@@ -3533,8 +3533,25 @@ export function createWorkspaceScene(
     if (place) placeWidget(key, widget);
     return key;
   };
+  /** Builds a widget with a context whose `closeWidget` removes that widget once mounted. */
+  const createWidgetWith = <W extends Widget>(build: (context: WidgetContext) => W): W => {
+    let built: W | undefined;
+    const widget = build({
+      get envMap() {
+        return uiEnvironment.texture;
+      },
+      host: widgetHost,
+      channels: widgetChannels,
+      closeWidget: () => {
+        const key = built?.root.userData.widgetKey;
+        if (typeof key === 'string' && widgets.get(key) === built) removeWidget(key);
+      },
+    });
+    built = widget;
+    return widget;
+  };
   const addWidget = (kind: WidgetKind): Widget => {
-    const widget = getWidgetEntry(kind).create(widgetContext);
+    const widget = createWidgetWith((context) => getWidgetEntry(kind).create(context));
     mountWidget(kind, widget);
     return widget;
   };
@@ -3656,14 +3673,16 @@ export function createWorkspaceScene(
       ? undefined
       : (targeted ??
         [...widgets.values()].reverse().find((entry) => entry.root.userData.picturePlaceholder));
-    const widget = createPictureWidget(widgetContext, {
-      id,
-      image,
-      anisotropy: pictureAnisotropy(),
-      depth: depth?.depth,
-      depthView: depth?.depthView,
-      onDepthView: (view) => options.onPictureDepthView?.(id, view),
-    });
+    const widget = createWidgetWith((context) =>
+      createPictureWidget(context, {
+        id,
+        image,
+        anisotropy: pictureAnisotropy(),
+        depth: depth?.depth,
+        depthView: depth?.depthView,
+        onDepthView: (view) => options.onPictureDepthView?.(id, view),
+      }),
+    );
     const saved = widgetPoseStore.read()[key];
     // A filled placeholder keeps its pose and spot and takes no slot.
     mountWidget(PICTURE_KIND, widget, !placeholder && !saved);
@@ -3737,11 +3756,14 @@ export function createWorkspaceScene(
       setNotice('The note could not be saved on this device');
       return;
     }
-    const widget = createStickyNoteWidget(uiEnvironment.texture, {
-      id,
-      text,
-      onRead: readStickyNote,
-    });
+    const widget = createWidgetWith((context) =>
+      createStickyNoteWidget(context.envMap, {
+        id,
+        text,
+        onRead: readStickyNote,
+        onClose: context.closeWidget,
+      }),
+    );
     const key = mountWidget(STICKY_NOTE_KIND, widget, false);
     placeWidget(key, widget, STICKY_NOTE_PIN_OFFSET);
     widget.root.userData.picturePlaced = true;

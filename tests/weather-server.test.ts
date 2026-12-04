@@ -232,6 +232,64 @@ describe('weather provider', () => {
     expect((await provider.report('95814')).state).toBe('ok');
   });
 
+  it('refuses a body over the byte cap even when its UTF-16 length is under it', async () => {
+    const fetch = fakeFetch({
+      'https://api.weather.gov/gridpoints': () =>
+        new Response(JSON.stringify({ ...FORECAST, pad: '€'.repeat(200_000) }), { status: 200 }),
+    });
+    const provider = createWeatherProvider({ fetch });
+    expect(await provider.report('95814')).toEqual({ state: 'unavailable' });
+  });
+
+  it('refuses a body whose declared length is over the cap without reading it', async () => {
+    const fetch = fakeFetch({
+      'https://api.weather.gov/gridpoints': () =>
+        new Response(JSON.stringify(FORECAST), {
+          status: 200,
+          headers: { 'content-length': String(1024 * 1024) },
+        }),
+    });
+    const provider = createWeatherProvider({ fetch });
+    expect(await provider.report('95814')).toEqual({ state: 'unavailable' });
+  });
+
+  it('strips every control character from forecast text', () => {
+    const now = parseNow({
+      properties: {
+        periods: [
+          { temperature: 70, shortForecast: 'Sun\u0007ny\u0001 \u0000Day', isDaytime: true },
+        ],
+      },
+    });
+    expect(now?.summary).toBe('Sunny Day');
+  });
+
+  it('keeps a newer cached report when an older lookup comes back unavailable', async () => {
+    let now = 0;
+    let failFirst: (() => void) | undefined;
+    let calls = 0;
+    const base = fakeFetch();
+    const fetch = vi.fn<WeatherFetch>(async (url, init) => {
+      if (url.endsWith('/forecast')) {
+        calls += 1;
+        if (calls === 1)
+          return new Promise<Response>((resolve) => {
+            failFirst = () => resolve(json({}, 503));
+          });
+      }
+      return base(url, init);
+    });
+    const provider = createWeatherProvider({ fetch, now: () => now });
+    const stale = provider.report('95814');
+    await vi.waitFor(() => expect(failFirst).toBeDefined());
+    now += 11 * 60_000;
+    expect((await provider.report('95814')).state).toBe('ok');
+    failFirst?.();
+    expect(await stale).toEqual({ state: 'unavailable' });
+    expect((await provider.report('95814')).state).toBe('ok');
+    expect(calls).toBe(2);
+  });
+
   it('refuses a points answer that points away from NWS', async () => {
     const fetch = fakeFetch({
       'https://api.weather.gov/points': () =>

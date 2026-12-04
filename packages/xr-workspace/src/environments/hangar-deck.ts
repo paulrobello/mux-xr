@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import { tintToLuminance } from '../accent-colors';
+import { disposeObjectTree } from '../dispose';
 import { createSpaceBackground } from '../space-background';
+import { seededRandom, smoothstep } from './procedural';
 
 export interface HangarDeckEnvironment {
   root: THREE.Group;
   update: (deltaSeconds: number) => void;
   dispose: () => void;
   floorY: number;
+  /** Retints the accent in place; null restores the authored color. */
+  setAccent: (accent: THREE.Color | null) => void;
 }
 
 export const HANGAR_DECK_FLOOR_Y = 0.035;
@@ -49,19 +53,6 @@ const COVE_GLOW: Rgb = [0.035, 0.14, 0.17];
 const SILL_GLOW: Rgb = [0.012, 0.045, 0.06];
 const GUIDE_AMBER: Rgb = [0.05, 0.022, 0.006];
 const STATUS_AMBER: Rgb = [0.2, 0.085, 0.02];
-
-function seededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x1_0000_0000;
-  };
-}
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
 
 /** Baked indirect light: hidden coves along both side walls and a cool spill from the windows. */
 function deckLight(point: THREE.Vector3, normal: THREE.Vector3): Rgb {
@@ -443,7 +434,11 @@ function createDeckMesh(
   addCeiling(deck);
   addFarWall(deck, random);
   addRearWall(deck);
-  const material = new THREE.MeshBasicMaterial({ vertexColors: true, dithering: true });
+  const material = new THREE.MeshBasicMaterial({
+    vertexColors: true,
+    dithering: true,
+    fog: false,
+  });
   material.name = 'hangar-deck-structure';
   const mesh = new THREE.Mesh(deck.build(), material);
   mesh.name = 'hangar-deck-structure';
@@ -487,6 +482,7 @@ function createWindowGlass(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMa
     transparent: true,
     depthWrite: false,
     dithering: true,
+    fog: false,
   });
   material.name = 'hangar-deck-window-glass';
   const mesh = new THREE.Mesh(geometry, material);
@@ -514,11 +510,16 @@ export function createHangarDeckEnvironment(
     if (disposed) return;
     disposed = true;
     background.dispose();
-    for (const mesh of [deck, glass]) {
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-    }
+    disposeObjectTree(root);
     root.removeFromParent();
   };
-  return { root, update, dispose, floorY: HANGAR_DECK_FLOOR_Y };
+  // The glows are baked into the deck's vertex colors, so only the deck geometry is rebuilt.
+  const setAccent = (next: THREE.Color | null): void => {
+    if (disposed) return;
+    const fresh = createDeckMesh(next);
+    deck.geometry.dispose();
+    deck.geometry = fresh.geometry;
+    fresh.material.dispose();
+  };
+  return { root, update, dispose, setAccent, floorY: HANGAR_DECK_FLOOR_Y };
 }

@@ -7,8 +7,10 @@ export class PortalOcclusion {
   private readonly disks: THREE.Vector4[];
   private readonly normals: THREE.Vector3[];
   private readonly count = { value: 0 };
-  private readonly materials = new WeakMap<THREE.Material, THREE.Material>();
+  private materials = new WeakMap<THREE.Material, THREE.Material>();
   private readonly owned = new Set<THREE.Material>();
+  // Outlives dispose, so re-masking a mesh that still holds a released variant wraps its original.
+  private readonly originals = new WeakMap<THREE.Material, THREE.Material>();
 
   constructor(capacity = 4) {
     if (!Number.isSafeInteger(capacity) || capacity < 1)
@@ -22,7 +24,7 @@ export class PortalOcclusion {
       throw new RangeError('Portal count exceeds shader capacity');
     let count = 0;
     for (const { mouth, radius } of openings) {
-      if (!mouth.visible) continue;
+      if (!visibleInTree(mouth)) continue;
       mouth.updateWorldMatrix(true, false);
       const m = mouth.matrixWorld.elements;
       this.normals[count].set(m[8], m[9], m[10]).normalize();
@@ -31,17 +33,29 @@ export class PortalOcclusion {
     this.count.value = count;
   }
 
-  material(original: THREE.Material): THREE.Material {
+  /**
+   * The occluding variant of `original`, cached until `dispose`. Built-in materials are handled
+   * through `#include <project_vertex>`. A custom vertex shader without it writes
+   * `portalOcclusionWorldPosition` itself inside `#ifdef USE_PORTAL_OCCLUSION`; one that does
+   * neither compiles unchanged and is never occluded.
+   */
+  material(source: THREE.Material): THREE.Material {
+    const original = this.originals.get(source) ?? source;
     const cached = this.materials.get(original);
     if (cached) return cached;
     const copy = original.clone();
     copy.onBeforeCompile = (shader, renderer) => {
       original.onBeforeCompile.call(copy, shader, renderer);
+      const projects = shader.vertexShader.includes('#include <project_vertex>');
+      if (!projects && !shader.vertexShader.includes('portalOcclusionWorldPosition')) return;
       shader.uniforms.occlusionDiskCount = this.count;
       shader.uniforms.occlusionDisks = { value: this.disks };
       shader.uniforms.occlusionNormals = { value: this.normals };
+      const declared = /varying\s+vec3\s+portalOcclusionWorldPosition\s*;/.test(
+        shader.vertexShader,
+      );
       shader.vertexShader = `#define USE_PORTAL_OCCLUSION
-        varying vec3 portalOcclusionWorldPosition;
+        ${declared ? '' : 'varying vec3 portalOcclusionWorldPosition;'}
         ${shader.vertexShader.replace(
           '#include <project_vertex>',
           `#include <project_vertex>
@@ -69,6 +83,7 @@ export class PortalOcclusion {
     copy.customProgramCacheKey = () =>
       `${original.customProgramCacheKey()}:portal-occlusion-${this.disks.length}`;
     this.owned.add(copy);
+    this.originals.set(copy, original);
     this.materials.set(original, copy);
     this.materials.set(copy, copy);
     return copy;
@@ -87,5 +102,12 @@ export class PortalOcclusion {
   dispose(): void {
     for (const material of this.owned) material.dispose();
     this.owned.clear();
+    this.materials = new WeakMap();
   }
+}
+
+function visibleInTree(object: THREE.Object3D): boolean {
+  for (let node: THREE.Object3D | null = object; node; node = node.parent)
+    if (!node.visible) return false;
+  return true;
 }

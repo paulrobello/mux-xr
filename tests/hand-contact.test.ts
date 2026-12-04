@@ -60,6 +60,29 @@ describe('hand contact', () => {
     expect(probe.sample(p(-0.02), p(-0.02), replacement, true).pressed).toBeNull();
   });
 
+  it('follows keys rebuilt under the same keyboard root', () => {
+    const probe = createHandContact();
+    const board = keyboard();
+    expect(probe.sample(p(0.08), p(0.08), board, true).pressed).toBeNull();
+    const old = board.children[1] as THREE.Mesh;
+    board.remove(old);
+    const rebuilt = old.clone();
+    rebuilt.userData = { ...old.userData, key: 'c' };
+    board.add(rebuilt);
+    board.updateMatrixWorld(true);
+    expect(probe.sample(p(-0.02), p(-0.02), board, true).pressed?.userData.key).toBe('c');
+  });
+
+  it('never presses a key removed from the keyboard', () => {
+    const probe = createHandContact();
+    const board = keyboard();
+    const backdrop = board.children[0];
+    board.remove(backdrop);
+    expect(probe.sample(p(0.08), p(0.08), board, true).pressed).toBeNull();
+    board.remove(board.children[0]);
+    expect(probe.sample(p(-0.02), p(-0.02), board, true).pressed).toBeNull();
+  });
+
   it('sweeps the finger pad into the first key crossed during a fast diagonal poke', () => {
     const probe = createHandContact();
     const board = keyboard();

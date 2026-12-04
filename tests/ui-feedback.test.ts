@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createUIFeedback, pulseGamepad, type UICue } from '../src/xr/ui-feedback';
+import { createUIFeedback, type UICue } from '../src/xr/ui-feedback';
 
 class FakeParam {
   setValueAtTime = vi.fn();
@@ -127,17 +127,18 @@ describe('UI feedback', () => {
   });
 
   it('pulses the first haptic actuator and falls back to the vibration actuator', () => {
+    const feedback = createUIFeedback({ createContext: () => null });
     const pulse = vi.fn(async () => true);
-    pulseGamepad({ hapticActuators: [{ pulse }] } as unknown as Gamepad, 0.5, 30);
+    feedback.play('grab', { hapticActuators: [{ pulse }] } as unknown as Gamepad);
     expect(pulse).toHaveBeenCalledWith(0.5, 30);
     const playEffect = vi.fn(async () => 'complete');
-    pulseGamepad({ vibrationActuator: { playEffect } } as unknown as Gamepad, 0.4, 20);
+    feedback.play('release', { vibrationActuator: { playEffect } } as unknown as Gamepad);
     expect(playEffect).toHaveBeenCalledWith('dual-rumble', {
       duration: 20,
-      strongMagnitude: 0.4,
-      weakMagnitude: 0.4,
+      strongMagnitude: 0.3,
+      weakMagnitude: 0.3,
     });
-    expect(() => pulseGamepad({} as Gamepad, 1, 10)).not.toThrow();
-    expect(() => pulseGamepad(undefined, 1, 10)).not.toThrow();
+    expect(() => feedback.play('error', {} as Gamepad)).not.toThrow();
+    expect(() => feedback.play('error')).not.toThrow();
   });
 });

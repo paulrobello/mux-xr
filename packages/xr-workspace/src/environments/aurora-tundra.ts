@@ -1,11 +1,16 @@
 import * as THREE from 'three';
 import { tintToLuminance } from '../accent-colors';
+import { disposeObjectTree } from '../dispose';
+import { seededRandom, smoothstep } from './procedural';
+import { createStarSpriteTexture } from './star-sprite';
 
 export interface AuroraTundraEnvironment {
   root: THREE.Group;
   update: (deltaSeconds: number) => void;
   dispose: () => void;
   floorY: number;
+  /** Retints the accent in place; null restores the authored color. */
+  setAccent: (accent: THREE.Color | null) => void;
 }
 
 export const AURORA_TUNDRA_FLOOR_Y = 0.035;
@@ -20,7 +25,6 @@ const MAX_DELTA = 0.25;
 const SKY_RADIUS = 84;
 const STAR_RADIUS = 80;
 const STAR_COUNT = 620;
-const SPRITE_SIZE = 32;
 const GRAIN_SIZE = 128;
 const GRAIN_METERS = 3.4;
 const FLOOR_FLAT_RADIUS = 18;
@@ -49,19 +53,6 @@ export const AURORA_TUNDRA_PRIMARY = new THREE.Color(0x1d7f4f);
 export const AURORA_TUNDRA_SECONDARY = new THREE.Color(0x1a6f78);
 const AURORA_CROWN = new THREE.Color(0x2e1d5c);
 const HILL_LIGHT = new THREE.Vector3(0.15, 0.75, 0.65).normalize();
-
-function seededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x1_0000_0000;
-  };
-}
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
 
 function angularDistance(a: number, b: number): number {
   return Math.abs(((((a - b) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
@@ -110,29 +101,6 @@ function createSkyDome(): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMateri
   sky.name = 'aurora-tundra-sky';
   sky.renderOrder = -1000;
   return sky;
-}
-
-function createSpriteTexture(): THREE.DataTexture {
-  const data = new Uint8Array(SPRITE_SIZE * SPRITE_SIZE * 4);
-  const center = (SPRITE_SIZE - 1) / 2;
-  const radius = SPRITE_SIZE / 2;
-  for (let y = 0; y < SPRITE_SIZE; y += 1) {
-    for (let x = 0; x < SPRITE_SIZE; x += 1) {
-      const distance = Math.hypot(x - center, y - center) / radius;
-      const alpha = distance >= 0.94 ? 0 : Math.min(1, Math.max(0, 1 - distance * distance) ** 1.6);
-      const offset = (y * SPRITE_SIZE + x) * 4;
-      data[offset] = 255;
-      data[offset + 1] = 255;
-      data[offset + 2] = 255;
-      data[offset + 3] = Math.round(alpha * 255);
-    }
-  }
-  const texture = new THREE.DataTexture(data, SPRITE_SIZE, SPRITE_SIZE, THREE.RGBAFormat);
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
 }
 
 function createStars(
@@ -667,7 +635,7 @@ export function createAuroraTundraEnvironment(
 ): AuroraTundraEnvironment {
   const root = new THREE.Group();
   root.name = 'aurora-tundra-environment';
-  const sprite = createSpriteTexture();
+  const sprite = createStarSpriteTexture();
   const aurora = createAurora(accent);
   const snow = createSnow(sprite);
   root.add(createSkyDome(), createStars(sprite), aurora, createHills(), createFloor(), snow.points);
@@ -706,27 +674,11 @@ export function createAuroraTundraEnvironment(
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
-    const geometries = new Set<THREE.BufferGeometry>();
-    const materials = new Set<THREE.Material>();
-    const textures = new Set<THREE.Texture>([sprite]);
-    root.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Points)) return;
-      geometries.add(object.geometry);
-      for (const material of Array.isArray(object.material) ? object.material : [object.material])
-        materials.add(material);
-    });
-    for (const material of materials) {
-      for (const value of Object.values(material))
-        if (value instanceof THREE.Texture) textures.add(value);
-      if (material instanceof THREE.ShaderMaterial) {
-        for (const uniform of Object.values(material.uniforms))
-          if (uniform.value instanceof THREE.Texture) textures.add(uniform.value);
-      }
-    }
-    for (const geometry of geometries) geometry.dispose();
-    for (const texture of textures) texture.dispose();
-    for (const material of materials) material.dispose();
+    disposeObjectTree(root, [sprite]);
     root.removeFromParent();
   };
-  return { root, update, dispose, floorY: AURORA_TUNDRA_FLOOR_Y };
+  const setAccent = (next: THREE.Color | null): void => {
+    tintToLuminance(uniforms.uPrimary.value as THREE.Color, AURORA_TUNDRA_PRIMARY, next);
+  };
+  return { root, update, dispose, setAccent, floorY: AURORA_TUNDRA_FLOOR_Y };
 }

@@ -231,7 +231,7 @@ describe('native XR controller event routing', () => {
       if (!(plane instanceof THREE.Mesh)) throw new Error('picture plane missing');
       const texture = (plane.material as THREE.MeshBasicMaterial).map as THREE.Texture;
       const disposeTexture = vi.spyOn(texture, 'dispose');
-      hit(workspace, { inputAction: 'closeWidget', widgetKey: 'picture:pic-a' });
+      hit(workspace, { widgetControl: 'close', widgetKey: 'picture:pic-a' });
       expect(workspace.state.widgets).toEqual([]);
       expect(savedPoses()).toEqual({});
       expect(onPictureClosed).toHaveBeenCalledWith('pic-a');
@@ -810,7 +810,7 @@ describe('native XR controller event routing', () => {
     });
     const close = objectWithData(workspace, {
       widgetKind: 'analog-clock',
-      inputAction: 'closeWidget',
+      widgetControl: 'close',
     });
     let root = face;
     while (root.parent && !root.userData.scaleLimits) root = root.parent;

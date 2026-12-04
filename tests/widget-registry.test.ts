@@ -22,6 +22,7 @@ vi.mock('troika-three-text', async (importOriginal) => {
   };
 });
 
+import { isWidgetCloseControl } from '@par/xr-workspace';
 import {
   PICTURE_PLACEHOLDER_OFFSET,
   PICTURE_PLACEHOLDER_SCALE,
@@ -343,5 +344,38 @@ describe('widget registry', () => {
     expect(Object.keys(store.read())).toEqual(['digital-clock']);
     expect(store.save('retired-widget' as unknown as WidgetKind, pose)).toBe(false);
     expect(store.remove('retired-widget' as unknown as WidgetKind)).toBe(false);
+  });
+});
+
+describe('widget registry close wiring', () => {
+  it('closes every package widget through activate and the context closeWidget', () => {
+    const closable: string[] = [];
+    for (const entry of WIDGET_REGISTRY) {
+      const closeWidget = vi.fn();
+      const widget = entry.create(createTestWidgetContext({ closeWidget }).context);
+      const arm = widget.root.getObjectByName('sticky-note-close');
+      if (arm) widget.activate?.(arm);
+      let close: THREE.Object3D | undefined;
+      widget.root.traverse((object) => {
+        if (!close && isWidgetCloseControl(object)) close = object;
+      });
+      if (close) {
+        closable.push(entry.kind);
+        widget.activate?.(close);
+        expect(closeWidget, entry.kind).toHaveBeenCalledTimes(1);
+      }
+      widget.dispose();
+    }
+    expect(closable).toEqual(
+      expect.arrayContaining([
+        'digital-clock',
+        'analog-clock',
+        'timer',
+        'perf-gauge',
+        'weather',
+        'picture',
+        'sticky-note',
+      ]),
+    );
   });
 });

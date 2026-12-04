@@ -68,6 +68,48 @@ test('either controller can confirm its pressed ray target on a stick-opened men
   expect(scene.children).toHaveLength(0);
 });
 
+test("highlights what the owner's trigger selects, not another controller's ray", () => {
+  const scene = new THREE.Scene();
+  const dispatch = vi.fn();
+  const menu = createXrRadialMenu(scene, dispatch);
+  const items = [
+    { id: 'alpha', label: 'Alpha' },
+    { id: 'beta', label: 'Beta' },
+  ];
+  const opener = controller('left');
+  const other = controller('right');
+  const orientation = new THREE.Quaternion();
+  const frame = {
+    session: { inputSources: [opener.source, other.source] },
+    getViewerPose: () => ({ transform: { position: new THREE.Vector3(), orientation } }),
+    getPose: (space: XRSpace) => ({
+      transform: {
+        orientation,
+        position: space === other.source.targetRaySpace ? other.position : opener.position,
+      },
+    }),
+  } as unknown as XRFrame;
+  let time = 0;
+  const tick = () => {
+    time += 1 / 60;
+    menu.update(frame, {} as XRReferenceSpace, time, items, false);
+  };
+  tick();
+  opener.stick.pressed = true;
+  tick();
+  opener.stick.pressed = false;
+  for (let i = 0; i < 48; i++) tick();
+  const wedge = scene.getObjectByName('radial-menu-alpha') as THREE.Group;
+  wedge.getWorldPosition(other.position).z += 0.2;
+  for (let i = 0; i < 60; i++) tick();
+  const mesh = wedge.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  expect(mesh.material.color.getHexString()).not.toBe('315c6d');
+  menu.handleSelectStart(opener.source);
+  menu.handleSelect(opener.source);
+  expect(dispatch).not.toHaveBeenCalled();
+  menu.dispose();
+});
+
 function controller(handedness: XRHandedness, position = new THREE.Vector3(2, 0, 0)) {
   const stick = { pressed: false };
   const source = {

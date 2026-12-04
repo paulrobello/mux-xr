@@ -20,6 +20,12 @@ export function createScalableLabel(label: string, width: number, height: number
 export function updateScalableLabel(root: THREE.Mesh, label: string): void {
   root.userData.labelText = label;
 }
+export function setScalableLabelColor(
+  root: THREE.Object3D,
+  color: THREE.ColorRepresentation,
+): void {
+  root.userData.labelColor = color;
+}
 export function disposeScalableLabel(root: THREE.Object3D): void {
   root.userData.disposeLabel?.();
 }

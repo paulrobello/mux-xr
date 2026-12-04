@@ -19,6 +19,7 @@ vi.mock('troika-three-text', async (importOriginal) => {
 
 import {
   createStickyNoteWidget,
+  isWidgetCloseControl,
   STICKY_NOTE_CONFIRM_MS,
   STICKY_NOTE_HEIGHT,
   STICKY_NOTE_WIDTH,
@@ -123,7 +124,9 @@ describe('sticky note widget', () => {
       const close = widget.root.getObjectByName('sticky-note-close') as THREE.Object3D;
       const confirm = widget.root.getObjectByName('sticky-note-confirm') as THREE.Object3D;
       expect(getAction(close)?.type).toBe('widgetControl');
-      expect(getAction(confirm)?.type).toBe('closeWidget');
+      expect(getAction(confirm)?.type).toBe('widgetControl');
+      expect(isWidgetCloseControl(confirm)).toBe(true);
+      expect(isWidgetCloseControl(close)).toBe(false);
       expect(confirm.visible).toBe(false);
       widget.activate?.(close);
       expect(confirm.visible).toBe(true);

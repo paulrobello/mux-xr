@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tintToLuminance } from '../accent-colors';
+import { disposeObjectTree } from '../dispose';
+import { bakeShade, mergeOwned, seededRandom, smoothstep } from './procedural';
 
 export interface RainRooftopEnvironment {
   root: THREE.Group;
   update: (deltaSeconds: number) => void;
   dispose: () => void;
   floorY: number;
+  /** Retints the accent in place; null restores the authored color. */
+  setAccent: (accent: THREE.Color | null) => void;
 }
 
 export const RAIN_ROOFTOP_FLOOR_Y = 0.035;
@@ -85,19 +88,6 @@ const RAIN_COLOR = new THREE.Color(0.034, 0.038, 0.046);
 /** The authored neon trim: a dim cool cyan. */
 export const RAIN_ROOFTOP_TRIM_COLOR = 0x1f5c6a;
 
-function seededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x1_0000_0000;
-  };
-}
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
-
 /** Degrees from the forward -Z axis, positive toward +X. */
 function azimuthDegrees(x: number, z: number): number {
   return THREE.MathUtils.radToDeg(Math.atan2(x, -z));
@@ -124,39 +114,6 @@ float hash12(vec2 p) {
   return fract((p3.x + p3.y) * p3.z);
 }
 `;
-
-function bakeShade(
-  geometry: THREE.BufferGeometry,
-  base: THREE.Color,
-  shade: (normal: THREE.Vector3, position: THREE.Vector3) => number,
-): THREE.BufferGeometry {
-  const prepared = geometry.index ? geometry.toNonIndexed() : geometry;
-  if (prepared !== geometry) geometry.dispose();
-  prepared.deleteAttribute('uv');
-  const position = prepared.getAttribute('position');
-  const normal = prepared.getAttribute('normal');
-  const colors = new Float32Array(position.count * 3);
-  const n = new THREE.Vector3();
-  const p = new THREE.Vector3();
-  for (let index = 0; index < position.count; index += 1) {
-    n.fromBufferAttribute(normal, index);
-    p.fromBufferAttribute(position, index);
-    const value = shade(n, p);
-    colors[index * 3] = base.r * value;
-    colors[index * 3 + 1] = base.g * value;
-    colors[index * 3 + 2] = base.b * value;
-  }
-  prepared.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return prepared;
-}
-
-function mergeOwned(parts: THREE.BufferGeometry[], name: string): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts, false);
-  for (const part of parts) part.dispose();
-  if (!merged) throw new Error(`Unable to merge ${name}`);
-  merged.computeBoundingSphere();
-  return merged;
-}
 
 function box(
   width: number,
@@ -938,6 +895,7 @@ export function createRainRooftopEnvironment(
   const beacons = createBeacons(towers);
   const traffic = createTraffic();
   const rain = createRain();
+  const trim = createTrim(accent);
   root.add(
     createSky(),
     createGround(),
@@ -947,7 +905,7 @@ export function createRainRooftopEnvironment(
     rain,
     createFloor(),
     createStructure(),
-    createTrim(accent),
+    trim,
   );
   const pulse = beacons.material.uniforms.uPulse.value as THREE.Vector2;
   const flow = traffic.material.uniforms.uFlow.value as THREE.Vector2;
@@ -969,32 +927,11 @@ export function createRainRooftopEnvironment(
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
-    const geometries = new Set<THREE.BufferGeometry>();
-    const materials = new Set<THREE.Material>();
-    const textures = new Set<THREE.Texture>();
-    root.traverse((object) => {
-      if (
-        !(object instanceof THREE.Mesh) &&
-        !(object instanceof THREE.Points) &&
-        !(object instanceof THREE.Line)
-      )
-        return;
-      geometries.add(object.geometry);
-      for (const material of Array.isArray(object.material) ? object.material : [object.material])
-        materials.add(material);
-    });
-    for (const material of materials) {
-      for (const value of Object.values(material))
-        if (value instanceof THREE.Texture) textures.add(value);
-      if (material instanceof THREE.ShaderMaterial) {
-        for (const uniform of Object.values(material.uniforms))
-          if (uniform.value instanceof THREE.Texture) textures.add(uniform.value);
-      }
-    }
-    for (const geometry of geometries) geometry.dispose();
-    for (const texture of textures) texture.dispose();
-    for (const material of materials) material.dispose();
+    disposeObjectTree(root);
     root.removeFromParent();
   };
-  return { root, update, dispose, floorY: RAIN_ROOFTOP_FLOOR_Y };
+  const setAccent = (next: THREE.Color | null): void => {
+    tintToLuminance(trim.material.color, new THREE.Color(RAIN_ROOFTOP_TRIM_COLOR), next);
+  };
+  return { root, update, dispose, setAccent, floorY: RAIN_ROOFTOP_FLOOR_Y };
 }

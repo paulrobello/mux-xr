@@ -212,6 +212,8 @@ export interface WidgetContext {
   readonly envMap: THREE.Texture | null;
   readonly host: WidgetHost;
   readonly channels: WidgetChannels;
+  /** Removes the widget this context built; pass it as the widget's `onClose`. */
+  readonly closeWidget: () => void;
 }
 
 /**

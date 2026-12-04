@@ -17,7 +17,7 @@ const MAX_CACHE_ENTRIES = 32;
 const MAX_DAYS = 4;
 const MAX_TEXT_CHARS = 60;
 const NWS_HOST = 'api.weather.gov';
-const CONTROL_CHARS = /[\p{Cc}]/u;
+const CONTROL_CHARS = /\p{Cc}/gu;
 
 export type WeatherFetch = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -145,6 +145,34 @@ export interface WeatherProviderOptions {
 
 class NotFound extends Error {}
 
+const tooLarge = (): Error => new Error('response too large');
+
+/** Reads a body as UTF-8 text, refusing it once it passes `MAX_BODY_BYTES` bytes. */
+async function readCapped(response: Response): Promise<string> {
+  const declared = Number(response.headers?.get('content-length'));
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) throw tooLarge();
+  const reader = response.body?.getReader();
+  if (!reader) {
+    const body = await response.text();
+    if (new TextEncoder().encode(body).byteLength > MAX_BODY_BYTES) throw tooLarge();
+    return body;
+  }
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let body = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > MAX_BODY_BYTES) {
+      void reader.cancel().catch(() => undefined);
+      throw tooLarge();
+    }
+    body += decoder.decode(value, { stream: true });
+  }
+  return body + decoder.decode();
+}
+
 export const createWeatherProvider = (options: WeatherProviderOptions = {}): WeatherProvider => {
   const fetcher: WeatherFetch = options.fetch ?? ((url, init) => fetch(url, init));
   const now = options.now ?? Date.now;
@@ -163,9 +191,7 @@ export const createWeatherProvider = (options: WeatherProviderOptions = {}): Wea
     });
     if (response.status === 404) throw new NotFound();
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const body = await response.text();
-    if (body.length > MAX_BODY_BYTES) throw new Error('response too large');
-    return JSON.parse(body);
+    return JSON.parse(await readCapped(response));
   };
 
   const cached = <T>(
@@ -211,8 +237,8 @@ export const createWeatherProvider = (options: WeatherProviderOptions = {}): Wea
       };
     });
 
-  const report = (zip: string): Promise<WeatherStatus> =>
-    cached(reports, zip, FORECAST_CACHE_MS, async (): Promise<WeatherStatus> => {
+  const report = (zip: string): Promise<WeatherStatus> => {
+    const pending = cached(reports, zip, FORECAST_CACHE_MS, async (): Promise<WeatherStatus> => {
       let location: Location;
       try {
         location = await locate(zip);
@@ -239,11 +265,14 @@ export const createWeatherProvider = (options: WeatherProviderOptions = {}): Wea
       } catch {
         return { state: 'unavailable' };
       }
-    }).then((status) => {
-      // Unavailable answers are not worth ten minutes of staleness.
-      if (status.state === 'unavailable') reports.delete(zip);
+    });
+    return pending.then((status) => {
+      // Unavailable answers are not worth ten minutes of staleness; a newer lookup is kept.
+      if (status.state === 'unavailable' && reports.get(zip)?.value === pending)
+        reports.delete(zip);
       return status;
     });
+  };
 
   return { report };
 };

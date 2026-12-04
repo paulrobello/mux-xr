@@ -55,4 +55,44 @@ describe('keepAbove', () => {
     expect(root.renderOrder).toBe(42);
     expect(later.renderOrder).toBe(42);
   });
+
+  it('raises a mesh root and its direct children, such as a scalable label', () => {
+    const label = new THREE.Mesh();
+    const text = new THREE.Mesh();
+    label.add(text);
+    keepAbove(label);
+    expect(label.renderOrder).toBe(OVERLAY_RENDER_ORDER);
+    expect(text.renderOrder).toBe(OVERLAY_RENDER_ORDER);
+    const later = new THREE.Line();
+    label.add(later);
+    expect(later.renderOrder).toBe(OVERLAY_RENDER_ORDER);
+  });
+
+  it('keeps a higher order already set on an ungrouped object', () => {
+    const root = new THREE.Mesh();
+    const dot = new THREE.Mesh();
+    dot.renderOrder = OVERLAY_RENDER_ORDER + 1;
+    root.add(dot);
+    keepAbove(root);
+    expect(dot.renderOrder).toBe(OVERLAY_RENDER_ORDER + 1);
+  });
+
+  it('forgets removed subtrees so repeated remounts do not accumulate listeners', () => {
+    const root = new THREE.Group();
+    keepAbove(root);
+    const listeners = (object: THREE.Object3D, type: string): number =>
+      ((object as unknown as { _listeners?: Record<string, unknown[]> })._listeners?.[type] ?? [])
+        .length;
+    for (let index = 0; index < 5; index += 1) {
+      const label = new THREE.Mesh();
+      label.add(new THREE.Mesh());
+      root.add(label);
+      expect(listeners(label, 'childadded')).toBe(1);
+      root.remove(label);
+      expect(listeners(label, 'childadded')).toBe(0);
+      expect(listeners(label, 'childremoved')).toBe(0);
+      expect(listeners(label.children[0] as THREE.Object3D, 'childadded')).toBe(0);
+    }
+    expect(listeners(root, 'childadded')).toBe(1);
+  });
 });

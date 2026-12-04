@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { tintToLuminance } from '../accent-colors';
+import { disposeObjectTree } from '../dispose';
+import { mergeOwned, seededRandom, smoothstep } from './procedural';
 import { createStarSpriteTexture } from './star-sprite';
 
 export interface CloudSummitEnvironment {
@@ -8,6 +9,8 @@ export interface CloudSummitEnvironment {
   update: (deltaSeconds: number) => void;
   dispose: () => void;
   floorY: number;
+  /** Retints the accent in place; null restores the authored color. */
+  setAccent: (accent: THREE.Color | null) => void;
 }
 
 export const CLOUD_SUMMIT_FLOOR_Y = 0.035;
@@ -70,19 +73,6 @@ const STONE_TONE = new THREE.Color(0x2c2a31);
 const BIRD_TONE = 0x0b0a12;
 const ACCENT_GLOW = 0x2a4c56;
 
-function seededRandom(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state * 1664525 + 1013904223) >>> 0;
-    return state / 0x1_0000_0000;
-  };
-}
-
-function smoothstep(edge0: number, edge1: number, value: number): number {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-}
-
 function wrap01(value: number): number {
   return value - Math.floor(value);
 }
@@ -103,14 +93,6 @@ function azimuthOf(x: number, z: number): number {
 
 function inPaneSector(x: number, z: number): boolean {
   return Math.abs(azimuthOf(x, z)) < PANE_SECTOR_DEGREES;
-}
-
-function mergeOwned(parts: THREE.BufferGeometry[], name: string): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts, false);
-  for (const part of parts) part.dispose();
-  if (!merged) throw new Error(`Unable to merge ${name}`);
-  merged.computeBoundingSphere();
-  return merged;
 }
 
 function dataTexture(data: Uint8Array, size: number): THREE.DataTexture {
@@ -729,7 +711,10 @@ function createRock(
   return { rock, stones };
 }
 
-function createAccents(stones: RimStone[], accent: THREE.Color | null): THREE.Mesh {
+function createAccents(
+  stones: RimStone[],
+  accent: THREE.Color | null,
+): THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> {
   const parts: THREE.BufferGeometry[] = [];
   // After rotateX the arc starts at azimuth 90 degrees, so rotateY(20) moves the start to 70 and
   // the 220-degree sweep ends at 290, leaving the pane field clear.
@@ -829,6 +814,7 @@ export function createCloudSummitEnvironment(
   const clouds = createCloudSea(skyUniforms, noise);
   const { rock, stones } = createRock(boundary, rockMaterial);
   const birds = createBirds();
+  const accents = createAccents(stones, accent);
   root.add(
     createSky(skyUniforms),
     createStars(),
@@ -836,7 +822,7 @@ export function createCloudSummitEnvironment(
     createPeaks(),
     createFloor(boundary, rockMaterial),
     rock,
-    createAccents(stones, accent),
+    accents,
     birds,
   );
 
@@ -933,27 +919,11 @@ export function createCloudSummitEnvironment(
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
-    const geometries = new Set<THREE.BufferGeometry>();
-    const materials = new Set<THREE.Material>();
-    const textures = new Set<THREE.Texture>([noise, grain]);
-    root.traverse((object) => {
-      if (!(object instanceof THREE.Mesh) && !(object instanceof THREE.Points)) return;
-      geometries.add(object.geometry);
-      for (const material of Array.isArray(object.material) ? object.material : [object.material])
-        materials.add(material);
-    });
-    for (const material of materials) {
-      for (const value of Object.values(material))
-        if (value instanceof THREE.Texture) textures.add(value);
-      if (material instanceof THREE.ShaderMaterial)
-        for (const uniform of Object.values(material.uniforms))
-          if (uniform.value instanceof THREE.Texture) textures.add(uniform.value);
-    }
-    for (const geometry of geometries) geometry.dispose();
-    for (const texture of textures) texture.dispose();
-    for (const material of materials) material.dispose();
-    birds.dispose();
+    disposeObjectTree(root, [noise, grain]);
     root.removeFromParent();
   };
-  return { root, update, dispose, floorY: CLOUD_SUMMIT_FLOOR_Y };
+  const setAccent = (next: THREE.Color | null): void => {
+    tintToLuminance(accents.material.color, new THREE.Color(ACCENT_GLOW), next);
+  };
+  return { root, update, dispose, setAccent, floorY: CLOUD_SUMMIT_FLOOR_Y };
 }

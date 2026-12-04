@@ -15,6 +15,22 @@ export interface SpatialWidget {
   setPointed?(pointed: boolean): void;
 }
 
+/** The `userData.widgetControl` value on every widget's close control. */
+export const WIDGET_CLOSE_CONTROL = 'close';
+
+/**
+ * Tags `object` as its widget's close control. Hosts route it like any other control, through
+ * `activate`, which calls the widget's `onClose`; removing the widget is the host's job there.
+ */
+export function markWidgetClose(object: THREE.Object3D): void {
+  object.userData.inputAction = 'widgetControl';
+  object.userData.widgetControl = WIDGET_CLOSE_CONTROL;
+}
+
+export function isWidgetCloseControl(object: THREE.Object3D): boolean {
+  return object.userData.widgetControl === WIDGET_CLOSE_CONTROL;
+}
+
 function disposeMaterial(material: THREE.Material | THREE.Material[]): void {
   for (const item of Array.isArray(material) ? material : [material]) item.dispose();
 }

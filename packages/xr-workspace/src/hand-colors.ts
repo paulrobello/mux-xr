@@ -28,6 +28,14 @@ export function applyHandSurface(
     target.emissiveIntensity = Math.max(0, surface.emissiveIntensity);
 }
 
+/** Emissive intensity added at full hand flash. */
+export const HAND_FLASH_BOOST = 2.5;
+
+/** The hand's emissive intensity for a flash of 0 to 1 over its theme-resolved `base`. */
+export function handFlashIntensity(base: number, flash: number): number {
+  return base + HAND_FLASH_BOOST * THREE.MathUtils.clamp(flash, 0, 1);
+}
+
 /** Hand color choices offered in the XR World settings; an empty color keeps the model's own. */
 export const HAND_COLOR_PRESETS = [
   { name: 'Default', color: '' },

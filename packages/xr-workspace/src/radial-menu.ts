@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { tintToLuminance } from './accent-colors';
 import { setControlId } from './control-ids';
-import { createScalableLabel, disposeScalableLabel } from './labels';
+import { createScalableLabel, disposeScalableLabel, setScalableLabelColor } from './labels';
 
 /** One sector of the radial menu. `id` is the action `actionAt` returns for it. */
 export interface RadialMenuItem<Action extends string> {
@@ -136,13 +136,6 @@ function glassMaterial(color: string, opacity = 0.84): THREE.MeshBasicMaterial {
   });
 }
 
-function setLabelColor(label: THREE.Object3D, color: string): void {
-  const text = label.userData.labelTextObject as { color: string; sync?: () => void } | undefined;
-  if (!text) return;
-  text.color = color;
-  text.sync?.();
-}
-
 interface Target<Action extends string> {
   action: Action;
   group: THREE.Group;
@@ -217,7 +210,7 @@ export function createRadialMenu<Action extends string>(
   if (footer && footerButton) {
     setControlId(footerButton, footer.name ?? `radial-menu-${footer.id}`);
     footerButton.position.set(0, -0.43, 0.01);
-    if (options.theme?.text) setLabelColor(footerButton, theme.text);
+    if (options.theme?.text) setScalableLabelColor(footerButton, theme.text);
     footerButton.traverse((child) => {
       child.userData.inputAction = footer.id;
       child.userData.helpText = footer.helpText;
@@ -243,7 +236,7 @@ export function createRadialMenu<Action extends string>(
     background: theme.cancel,
     backplate: false,
   });
-  if (options.theme?.text) setLabelColor(cancelLabel, theme.text);
+  if (options.theme?.text) setScalableLabelColor(cancelLabel, theme.text);
   cancelLabel.userData.inputAction = 'radialAction';
   cancelLabel.userData.radialAction = 'cancel';
   cancelLabel.traverse((child) => {
@@ -279,7 +272,7 @@ export function createRadialMenu<Action extends string>(
     label.userData.inputAction = 'radialAction';
     label.userData.radialAction = action;
     label.userData.labelColor = theme.text;
-    if (options.theme?.text) setLabelColor(label, theme.text);
+    if (options.theme?.text) setScalableLabelColor(label, theme.text);
     label.traverse((child) => {
       child.userData.inputAction = 'radialAction';
       child.userData.radialAction = action;
