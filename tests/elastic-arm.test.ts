@@ -239,6 +239,27 @@ describe('elastic arm culling', () => {
     expect(bounds).not.toHaveBeenCalled();
     arm.dispose();
   });
+
+  it('keeps a bounding sphere that contains every vertex as the arm moves', () => {
+    const arm = createElasticArm(new THREE.MeshBasicMaterial());
+    const wrists = [
+      new THREE.Vector3(0.1, -0.3, -0.4),
+      new THREE.Vector3(-0.4, 0.2, -0.1),
+      new THREE.Vector3(0.6, -0.5, 0.3),
+    ];
+    const vertex = new THREE.Vector3();
+    for (const wrist of wrists) {
+      arm.update(new THREE.Vector3(0, 1.4, 0), wrist, 1 / 60);
+      const sphere = arm.mesh.geometry.boundingSphere;
+      expect(sphere).not.toBeNull();
+      const positions = arm.mesh.geometry.getAttribute('position');
+      for (let i = 0; i < positions.count; i += 1) {
+        vertex.fromBufferAttribute(positions, i);
+        expect(sphere?.distanceToPoint(vertex) ?? 1).toBeLessThanOrEqual(1e-6);
+      }
+    }
+    arm.dispose();
+  });
 });
 
 describe('elastic arm pulse', () => {

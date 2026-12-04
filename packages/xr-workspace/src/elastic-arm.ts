@@ -208,6 +208,8 @@ export function createElasticArm(material: THREE.Material): ElasticArm {
   armT[(SEGMENTS + 1) * SIDES + 1] = 1;
   geometry.setAttribute('aArmT', new THREE.BufferAttribute(armT, 1));
   geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+  const bounds = new THREE.Sphere();
+  geometry.boundingSphere = bounds;
   const mesh = new THREE.Mesh(geometry, material);
   mesh.raycast = () => undefined;
   // The arm is rebuilt every frame and spans hand to shoulder, so culling it saves nothing.
@@ -390,6 +392,24 @@ export function createElasticArm(material: THREE.Material): ElasticArm {
     writeVertex(endCap, wrist, endDelta);
     (geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
     (geometry.getAttribute('normal') as THREE.BufferAttribute).needsUpdate = true;
+    // The quadratic curve stays inside the hull of anchor, midpoint and wrist, so a sphere around
+    // those three widened by the thickest ring bounds every vertex without a pass over them.
+    bounds.center.copy(anchor).add(wrist).multiplyScalar(0.5);
+    const tube = Math.max(
+      ANCHOR_RADIUS,
+      WRIST_RADIUS,
+      profileValid
+        ? Math.max(wristProfile.radiusAcross, wristProfile.radiusNormal)
+        : FALLBACK_WRIST_RADIUS,
+    );
+    bounds.radius =
+      Math.sqrt(
+        Math.max(
+          bounds.center.distanceToSquared(anchor),
+          bounds.center.distanceToSquared(midpoint),
+          bounds.center.distanceToSquared(wrist),
+        ),
+      ) + tube;
     mesh.visible = shown;
   };
   return {
