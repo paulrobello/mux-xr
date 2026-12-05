@@ -1,6 +1,6 @@
 # Tested build evidence
 
-This report records successive software checks from November 1–12 and December 2, 2026 (Pacific time), with sections in date order. Test counts, timings and device observations describe the dated builds, not the current checkout. See [Testing](TESTING.md) for current fixture setup and environment variables. The four-stream lifecycle diagnostics are in [Independent view/stream controls and four-stream diagnostics (2026-11-01)](#independent-viewstream-controls-and-four-stream-diagnostics-2026-11-01), and the latest real-streamer integration check is [Core 0.95.0 real-streamer integration (2026-12-02)](#core-0950-real-streamer-integration-2026-12-02). Paul confirmed the app works in headset XR. Each subsequent change still requires the relevant physical headset recheck.
+This report records successive software checks from November 1–12 and December 2 and 5, 2026 (Pacific time), with sections in date order. Test counts, timings and device observations describe the dated builds, not the current checkout. See [Testing](TESTING.md) for current fixture setup and environment variables. The four-stream lifecycle diagnostics are in [Independent view/stream controls and four-stream diagnostics (2026-11-01)](#independent-viewstream-controls-and-four-stream-diagnostics-2026-11-01), and the latest real-streamer integration check is [Core 0.96.0 real-streamer integration (2026-12-05)](#core-0960-real-streamer-integration-2026-12-05). Paul confirmed the app works in headset XR. Each subsequent change still requires the relevant physical headset recheck.
 
 ## Table of contents
 
@@ -54,6 +54,7 @@ This report records successive software checks from November 1–12 and December
 - [Picture proxy (2026-11-12)](#picture-proxy-2026-11-12)
 - [Living environments and the Backgrounds picker (2026-11-12)](#living-environments-and-the-backgrounds-picker-2026-11-12)
 - [Core 0.95.0 real-streamer integration (2026-12-02)](#core-0950-real-streamer-integration-2026-12-02)
+- [Core 0.96.0 real-streamer integration (2026-12-05)](#core-0960-real-streamer-integration-2026-12-05)
 
 ## Current verification gates
 
@@ -596,3 +597,9 @@ Four procedural backgrounds were added, each now under `packages/xr-workspace/sr
 ## Core 0.95.0 real-streamer integration (2026-12-02)
 
 `make real-app-check` ran twice against private par-mux/par-term-streamer 0.95.0 pairs built from the pinned release, each on its own daemon socket with marker commands issued only in two disposable panes: once on MacDaddy (Apple M4 Max) under host load 60–79, and once on MiniMac (Apple M4) at load 1.4–1.9, where teardown was verified to leave no daemon, streamer or listener behind. Both passes exited 0 with an empty error list — the browser attached both panes and received 18 snapshots, both marker commands were observed, the grids stayed at 80x24 with zero wire resizes, the explicit 100x30 resize round-tripped and restored (two wire resizes total). Streamer SHA-256 `01eedabe5eb7d39a257fe3763b6dcf67dbc6050858a67fbd1f9ff6a17acc7063`; protobuf binding SHA-256 `e9eeb0d58e96c4310b922ba858485b87503dde456ab59952e920c7b08581a643`. The same day's `make checkall` also passed (exit 0) on the documentation-sync tree at commit `d30d8d1`, and again on this branch from the MiniMac checkout (load 1.4), with the generated testing-table check green (7 passed). Not verified: the physical Quest 3 against the 0.95.0 streamer; that recheck remains outstanding per the intro.
+
+## Core 0.96.0 real-streamer integration (2026-12-05)
+
+`make real-app-check` passed once against a private par-mux/par-term-streamer 0.96.0 pair staged from the pinned release, on its own daemon socket with marker commands issued only in two disposable panes, on a 16-core Apple M4 Max Mac at host load 7.5 to 9.6. It exited 0 with an empty error list: the metadata probe created no viewer session, the browser attached both panes and received 18 snapshots, both marker commands were observed, the grids stayed at 80x24 with zero wire resizes, and the explicit 100x30 resize round-tripped and restored (two wire resizes total). The renderer was ANGLE Metal. Streamer SHA-256 `eb0c2e27f6680fd5b5e1cefee829ef2fee257196b6854822e4f8bcb2984439fe`; protobuf binding SHA-256 `e9eeb0d58e96c4310b922ba858485b87503dde456ab59952e920c7b08581a643`. Teardown left no daemon, streamer or listener behind. The same day's `make checkall` and `make checkall-ci` passed (197 files, 2482 tests, 1 skipped) at load 8 to 13.
+
+The served streamer's flag set (TLS, API key file, key in query, allowed origins, 64 sessions, read-write) was then exercised on a loopback pair with a throwaway certificate and key: static files over TLS, 401 without the key, 403 from an unlisted origin, 101 from a listed one. The LAN streamer, found down at 8:03 AM, was restored on the pinned 0.96.0 binary at 8:12 AM as described in the [0.96.0 review](core-0.96.0-review.md#local-installation). Not verified: the physical Quest 3 against the 0.96.0 streamer.

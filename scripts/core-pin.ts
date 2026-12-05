@@ -26,6 +26,8 @@ const PIN_SCAN_FILES = [
   'README.md',
   'docs/TESTING.md',
   'docs/HOST-SETUP.md',
+  'docs/README.md',
+  'docs/ARCHITECTURE.md',
   'src/terminal/vendor/README.md',
 ];
 const HISTORICAL_REVIEW = /^docs\/core-\d+\.\d+\.\d+-review\.md$/;
