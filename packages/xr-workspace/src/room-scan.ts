@@ -31,6 +31,8 @@ export interface RoomSurface {
   indices: Uint32Array;
   /** False while the runtime has no pose for the surface. `floorY` and `raycast` skip untracked surfaces. */
   tracked: boolean;
+  /** True when the pose read threw in the last update, as opposed to returning no pose. */
+  poseFailed: boolean;
   lastChangedTime: number;
   /** Present when the scan visualizes surfaces. */
   object?: THREE.Mesh;
@@ -50,6 +52,23 @@ export interface RoomSurfaceChange {
   readonly removed: readonly RoomSurface[];
 }
 
+/** How one detected set fared in an update. */
+export type RoomScanReadStatus = 'read' | 'skipped' | 'failed';
+
+/** What one `update()` read. The object is reused; copy it to keep it past the next update. */
+export interface RoomScanUpdate {
+  /** Pose reads that threw during the update. A thrown read is not the same as a missing pose. */
+  readonly failedPoses: number;
+  /**
+   * 'read' when the set was read, 'skipped' when its option is off or the session lacks its feature, and
+   * 'failed' when reading the set itself threw.
+   */
+  readonly planes: RoomScanReadStatus;
+  readonly meshes: RoomScanReadStatus;
+}
+
+type MutableRoomScanUpdate = { -readonly [Key in keyof RoomScanUpdate]: RoomScanUpdate[Key] };
+
 export interface RoomScanOptions {
   /** Read `frame.detectedPlanes`. Defaults to true. */
   planes?: boolean;
@@ -68,7 +87,8 @@ export interface RoomRaycastOptions {
 export interface RoomScan {
   /** Visualization meshes, hidden unless the scan was created with `visualize`. */
   readonly root: THREE.Group;
-  update(frame: XRFrame, referenceSpace: XRReferenceSpace): void;
+  /** Reads the detected sets and returns what the reads did. A thrown pose read leaves its surface untracked and is reported; it is not the same as a missing pose. */
+  update(frame: XRFrame, referenceSpace: XRReferenceSpace): RoomScanUpdate;
   readonly surfaces: ReadonlyMap<XRPlane | XRMesh, RoomSurface>;
   /** Height of the lowest labeled floor plane, else of the lowest upward-facing horizontal plane. */
   floorY(): number | null;
@@ -424,6 +444,7 @@ export function createRoomScan(options: RoomScanOptions = {}): RoomScan {
   const updated: RoomSurface[] = [];
   const removed: RoomSurface[] = [];
   const change: RoomSurfaceChange = { added, updated, removed };
+  const result: MutableRoomScanUpdate = { failedPoses: 0, planes: 'skipped', meshes: 'skipped' };
   const sharedHit: RoomHit = {
     point: new THREE.Vector3(),
     normal: new THREE.Vector3(),
@@ -504,6 +525,7 @@ export function createRoomScan(options: RoomScanOptions = {}): RoomScan {
         vertices: new Float32Array(0),
         indices: new Uint32Array(0),
         tracked: false,
+        poseFailed: false,
         lastChangedTime: Number.NaN,
         seen: 0,
         poseVersion: 0,
@@ -516,6 +538,7 @@ export function createRoomScan(options: RoomScanOptions = {}): RoomScan {
       list.push(surface);
     }
     surface.seen = stamp;
+    surface.poseFailed = false;
     let pose: XRPose | undefined;
     try {
       pose = frame.getPose(
@@ -524,6 +547,8 @@ export function createRoomScan(options: RoomScanOptions = {}): RoomScan {
       );
     } catch {
       pose = undefined;
+      surface.poseFailed = true;
+      result.failedPoses++;
     }
     const wasTracked = surface.tracked;
     surface.tracked = pose !== undefined && pose !== null;
@@ -567,12 +592,15 @@ export function createRoomScan(options: RoomScanOptions = {}): RoomScan {
     frame: XRFrame,
     key: K,
     feature: string,
+    set: 'planes' | 'meshes',
   ): XRFrame[K] | undefined {
     const features = frame.session?.enabledFeatures;
     if (features && !features.includes(feature)) return undefined;
+    result[set] = 'read';
     try {
       return frame[key];
     } catch {
+      result[set] = 'failed';
       return undefined;
     }
   }
@@ -611,15 +639,22 @@ export function createRoomScan(options: RoomScanOptions = {}): RoomScan {
     root,
     surfaces,
     update(frame, referenceSpace) {
-      if (disposed) return;
+      if (disposed) return result;
       stamp++;
       added.length = 0;
       updated.length = 0;
       removed.length = 0;
+      result.failedPoses = 0;
+      result.planes = 'skipped';
+      result.meshes = 'skipped';
       currentFrame = frame;
       currentSpace = referenceSpace;
-      const planes = readPlanes ? read(frame, 'detectedPlanes', 'plane-detection') : undefined;
-      const meshes = readMeshes ? read(frame, 'detectedMeshes', 'mesh-detection') : undefined;
+      const planes = readPlanes
+        ? read(frame, 'detectedPlanes', 'plane-detection', 'planes')
+        : undefined;
+      const meshes = readMeshes
+        ? read(frame, 'detectedMeshes', 'mesh-detection', 'meshes')
+        : undefined;
       planes?.forEach(visit);
       meshes?.forEach(visit);
       sweepPlanes = planes !== undefined;
@@ -629,6 +664,7 @@ export function createRoomScan(options: RoomScanOptions = {}): RoomScan {
       currentSpace = null;
       if (added.length || updated.length || removed.length)
         for (const listener of listeners) listener(change);
+      return result;
     },
     floorY() {
       let labelled = Infinity;
@@ -684,6 +720,9 @@ export function createRoomScan(options: RoomScanOptions = {}): RoomScan {
       for (const material of ownedMaterials.values()) material.dispose();
       ownedMaterials.clear();
       root.removeFromParent();
+      result.failedPoses = 0;
+      result.planes = 'skipped';
+      result.meshes = 'skipped';
     },
   };
 }

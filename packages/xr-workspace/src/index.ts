@@ -275,6 +275,8 @@ export {
   type RoomRaycastOptions,
   type RoomScan,
   type RoomScanOptions,
+  type RoomScanReadStatus,
+  type RoomScanUpdate,
   type RoomSurface,
   type RoomSurfaceChange,
   type SurfaceKind,

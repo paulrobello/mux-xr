@@ -25,6 +25,7 @@ function makePlaneSurface(options: {
     vertices: new Float32Array(0),
     indices: new Uint32Array(0),
     tracked: options.tracked ?? true,
+    poseFailed: false,
     lastChangedTime: 1,
   };
 }
@@ -46,6 +47,7 @@ function makeMeshSurface(options: {
     vertices: new Float32Array(options.vertices),
     indices: new Uint32Array(0),
     tracked: options.tracked ?? true,
+    poseFailed: false,
     lastChangedTime: 1,
   };
 }
