@@ -82,10 +82,16 @@ Every widget's close control is tagged with `userData.widgetControl === WIDGET_C
 - `mode` (default `'immersive-vr'`) and `referenceSpaces` (default `['local-floor', 'local']`, tried in order).
 - `requiredFeatures`: the request fails unless every one is granted. `optionalFeatures` defaults to `['hand-tracking']`; reference spaces are added automatically.
 - `depthSensing: XRDepthStateInit` is passed through and adds `'depth-sensing'`. `domOverlay: Element` is sent as `domOverlay: { root }` and adds `'dom-overlay'`.
-- `framebufferScale` is applied with `renderer.xr.setFramebufferScaleFactor` before the session starts. `targetFrameRate` is requested after start, using the nearest entry in `session.supportedFrameRates` (`nearestFrameRate(target, supported)`); a refusal is ignored.
-- `foveation`, `onStart(session)`, `onEnd()`, `onReset()`, and `xr` for tests.
+- `framebufferScale` is applied with `renderer.xr.setFramebufferScaleFactor` before each session starts. `targetFrameRate` is requested after each start, using the nearest entry in `session.supportedFrameRates` (`nearestFrameRate(target, supported)`); `targetFrameRate` on the session reports the outcome.
+- `foveation`, `onStart(session)`, `onEnd(session)`, `onReset()`, and `xr` for tests.
 
-`enter()` resolves once presenting. `exit()` ends the session, or cancels an `enter()` that is still pending. `dispose()` ends an active session, fires `onEnd`, and detaches every listener. `onEnd` fires exactly once for every session that reached `onStart`, never for one that failed or was cancelled during setup. Readouts: `mode`, `session`, `reference`, `presenting`, `features` (a ReadonlySet of `session.enabledFeatures`, falling back to the required features; empty when not presenting), `has(feature)`, `blendMode`, `passthrough` (true for `'alpha-blend'` or `'additive'`), `frameRate`, `foveation`, `setFoveation(level)`, and `update(frame)`, which returns the viewer pose.
+`enter(options?)` resolves once presenting. `exit()` ends the session, or cancels an `enter()` that is still pending. `dispose()` ends an active session, fires `onEnd`, and detaches every listener. `onEnd` fires exactly once for every session that reached `onStart`, never for one that failed or was cancelled during setup, and receives the session that ended. Readouts: `mode`, `session`, `reference`, `presenting`, `features` (a ReadonlySet of `session.enabledFeatures`, falling back to the required features; empty when not presenting), `has(feature)`, `blendMode`, `passthrough` (true for `'alpha-blend'` or `'additive'`), `frameRate`, `targetFrameRate`, `foveation`, `setFoveation(level)`, `setFrameRate(rate)`, and `update(frame)`, which returns the viewer pose.
+
+### Per-entry session options (`0.6.0`)
+
+- `enter(options?)` takes an `XrEntryOptions`. `framebufferScale` and `targetFrameRate` override the same session options for that entry only. `foveation` sets the level for that entry and every later one, like `setFoveation`. A framebuffer scale only takes effect when the projection layer is created, so a new scale needs a new entry.
+- `targetFrameRate` is a promise for the latest frame-rate request. It resolves to the rate the session reports once the request settles, or to `null` when the device reports none or the session ended first. It rejects with the device's error when the request is refused, and nobody has to await it. Foveation is asserted again once the request settles, because the awaited request can overwrite a session-start write. Read the live rate from `frameRate`.
+- `setFrameRate(rate)` requests the supported rate nearest `rate` while presenting and makes it the `targetFrameRate` request. It resolves to `null` when nothing is presenting.
 
 ## Mixed reality
 

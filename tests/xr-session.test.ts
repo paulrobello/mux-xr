@@ -56,6 +56,21 @@ function setup(options: { rejectSpaces?: string[]; xrOptions?: XrSessionOptions 
 
 const frame = (pose: unknown) => ({ getViewerPose: vi.fn(() => pose) }) as unknown as XRFrame;
 
+/** Makes the session's frame-rate request settle, and report its rate, only when the returned function is called. */
+function deferFrameRate(session: FakeSession): () => void {
+  let settle = (): void => {};
+  session.updateTargetFrameRate.mockImplementation(
+    (rate: number) =>
+      new Promise<void>((resolve) => {
+        settle = () => {
+          session.frameRate = rate;
+          resolve();
+        };
+      }),
+  );
+  return () => settle();
+}
+
 describe('supported', () => {
   it('reflects isSessionSupported', async () => {
     const { helper, xr } = setup();
@@ -193,6 +208,26 @@ describe('session negotiation', () => {
     );
   });
 
+  it('overrides the framebuffer scale for one entry and falls back to the option', async () => {
+    const { helper, renderer } = setup({ xrOptions: { framebufferScale: 1.4 } });
+    await helper.enter({ framebufferScale: 0.8 });
+    expect(renderer.xr.setFramebufferScaleFactor).toHaveBeenLastCalledWith(0.8);
+    await helper.exit();
+    await helper.enter();
+    expect(renderer.xr.setFramebufferScaleFactor).toHaveBeenLastCalledWith(1.4);
+    await helper.exit();
+    await helper.enter({ framebufferScale: 1.2 });
+    expect(renderer.xr.setFramebufferScaleFactor).toHaveBeenLastCalledWith(1.2);
+  });
+
+  it('restores the default scale after a one-entry override without a configured default', async () => {
+    const { helper, renderer } = setup();
+    await helper.enter({ framebufferScale: 0.8 });
+    await helper.exit();
+    await helper.enter();
+    expect(renderer.xr.setFramebufferScaleFactor.mock.calls).toEqual([[0.8], [1]]);
+  });
+
   it('exposes enabled features, blend mode and passthrough', async () => {
     const { helper, session } = setup();
     session.enabledFeatures = ['local-floor', 'hand-tracking'];
@@ -233,12 +268,108 @@ describe('session negotiation', () => {
     expect(none.helper.frameRate).toBeNull();
   });
 
-  it('swallows a refused frame rate request', async () => {
+  it('targetFrameRate resolves to the reported rate once the request settles', async () => {
+    const { helper, session } = setup({ xrOptions: { targetFrameRate: 90 } });
+    session.supportedFrameRates = new Float32Array([72, 90, 120]);
+    const settle = deferFrameRate(session);
+    await helper.enter();
+    let reported: number | null | undefined;
+    void helper.targetFrameRate.then((rate) => {
+      reported = rate;
+    });
+    await Promise.resolve();
+    expect(reported).toBeUndefined();
+    settle();
+    await expect(helper.targetFrameRate).resolves.toBe(90);
+  });
+
+  it('enter resolves and the session stays presenting when the frame rate request is refused', async () => {
     const { helper, session } = setup({ xrOptions: { targetFrameRate: 72 } });
     session.supportedFrameRates = new Float32Array([72]);
     session.updateTargetFrameRate.mockRejectedValueOnce(new Error('no'));
     await expect(helper.enter()).resolves.toBeUndefined();
     expect(helper.presenting).toBe(true);
+  });
+
+  it('targetFrameRate rejects with the device error when the request is refused', async () => {
+    const { helper, session } = setup({ xrOptions: { targetFrameRate: 72 } });
+    session.supportedFrameRates = new Float32Array([72]);
+    session.updateTargetFrameRate.mockRejectedValueOnce(new Error('no'));
+    await helper.enter();
+    await expect(helper.targetFrameRate).rejects.toThrow('no');
+  });
+
+  it('a refused frame rate request raises no unhandled rejection when nobody awaits it', async () => {
+    const { helper, session } = setup({ xrOptions: { targetFrameRate: 72 } });
+    session.supportedFrameRates = new Float32Array([72]);
+    session.updateTargetFrameRate.mockRejectedValueOnce(new Error('no'));
+    await helper.enter();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  it('targetFrameRate resolves null when the device reports no rate', async () => {
+    const noRates = setup({ xrOptions: { targetFrameRate: 90 } });
+    await noRates.helper.enter();
+    await expect(noRates.helper.targetFrameRate).resolves.toBeNull();
+    const unrequested = setup();
+    await unrequested.helper.enter();
+    await expect(unrequested.helper.targetFrameRate).resolves.toBeNull();
+  });
+
+  it('targetFrameRate resolves to the reported rate when the device cannot change it', async () => {
+    const { helper, session } = setup({ xrOptions: { targetFrameRate: 90 } });
+    session.updateTargetFrameRate = undefined as never;
+    session.frameRate = 72;
+    await helper.enter();
+    await expect(helper.targetFrameRate).resolves.toBe(72);
+  });
+
+  it('re-asserts foveation once the frame-rate request settles', async () => {
+    const { helper, renderer, session } = setup({ xrOptions: { targetFrameRate: 90 } });
+    session.supportedFrameRates = new Float32Array([90]);
+    const settle = deferFrameRate(session);
+    await helper.enter();
+    renderer.xr.setFoveation.mockClear();
+    settle();
+    await helper.targetFrameRate;
+    expect(renderer.xr.setFoveation).toHaveBeenCalledWith(0.5);
+  });
+
+  it('honours a per-entry target frame rate', async () => {
+    const { helper, session } = setup({ xrOptions: { targetFrameRate: 72 } });
+    session.supportedFrameRates = new Float32Array([72, 90]);
+    await helper.enter({ targetFrameRate: 90 });
+    expect(session.updateTargetFrameRate).toHaveBeenLastCalledWith(90);
+    await expect(helper.targetFrameRate).resolves.toBe(90);
+    await helper.exit();
+    await helper.enter();
+    expect(session.updateTargetFrameRate).toHaveBeenLastCalledWith(72);
+  });
+
+  it('targetFrameRate resolves null when the session ends before the request settles', async () => {
+    const { helper, session } = setup({ xrOptions: { targetFrameRate: 90 } });
+    session.supportedFrameRates = new Float32Array([90]);
+    const settle = deferFrameRate(session);
+    await helper.enter();
+    const request = helper.targetFrameRate;
+    await helper.exit();
+    settle();
+    await expect(request).resolves.toBeNull();
+  });
+
+  it('setFrameRate requests the nearest supported rate while presenting', async () => {
+    const { helper, session } = setup();
+    session.supportedFrameRates = new Float32Array([72, 90]);
+    await helper.enter();
+    await expect(helper.setFrameRate(95)).resolves.toBe(90);
+    expect(session.updateTargetFrameRate).toHaveBeenLastCalledWith(90);
+    await expect(helper.targetFrameRate).resolves.toBe(90);
+  });
+
+  it('setFrameRate resolves null without a presenting session', async () => {
+    const { helper, session } = setup();
+    await expect(helper.setFrameRate(90)).resolves.toBeNull();
+    expect(session.updateTargetFrameRate).not.toHaveBeenCalled();
   });
 
   it('createArSession requests immersive-ar', async () => {
@@ -284,6 +415,16 @@ describe('foveation', () => {
     expect(renderer.xr.setFoveation).toHaveBeenLastCalledWith(0.25);
   });
 
+  it('applies an entry foveation level and keeps it for later entries', async () => {
+    const { helper, renderer } = setup({ xrOptions: { foveation: 'high' } });
+    await helper.enter({ foveation: 'off' });
+    expect(helper.foveation).toBe(0);
+    expect(renderer.xr.setFoveation).toHaveBeenLastCalledWith(0);
+    await helper.exit();
+    await helper.enter();
+    expect(helper.foveation).toBe(0);
+  });
+
   it('does not touch the renderer before presenting', () => {
     const { helper, renderer } = setup();
     helper.setFoveation('low');
@@ -314,6 +455,17 @@ describe('session events', () => {
     expect(helper.reference).toBeNull();
     expect(helper.presenting).toBe(false);
     expect(handlers.onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('onEnd receives the ended session on the end event, on exit and on dispose', async () => {
+    const { helper, handlers, session } = setup();
+    await helper.enter();
+    session.dispatchEvent(new Event('end'));
+    await helper.enter();
+    await helper.exit();
+    await helper.enter();
+    helper.dispose();
+    expect(handlers.onEnd.mock.calls).toEqual([[session], [session], [session]]);
   });
 
   it('calls onReset for reference-space reset events until the session ends', async () => {

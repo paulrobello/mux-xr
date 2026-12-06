@@ -29,6 +29,7 @@ export {
   createXrSession,
   FOVEATION_LEVELS,
   type FoveationLevel,
+  type XrEntryOptions,
   type XrSession,
   type XrSessionOptions,
 } from './xr-session';

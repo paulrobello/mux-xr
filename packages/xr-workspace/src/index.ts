@@ -411,6 +411,7 @@ export {
   FOVEATION_LEVELS,
   type FoveationLevel,
   nearestFrameRate,
+  type XrEntryOptions,
   type XrSession,
   type XrSessionOptions,
 } from './xr-session';
