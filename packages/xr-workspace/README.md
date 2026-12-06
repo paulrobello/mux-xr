@@ -196,6 +196,17 @@ const source = depth.update(frame, referenceSpace); // 'gpu' | 'cpu' | 'none', b
 - With PortalOcclusion, apply depth occlusion last: `depth.material(portal.material(m))`.
 - Unverified on a headset: the GPU path flips V and applies `normDepthBufferFromNormView`, which three's own occluder does not; window-depth to metres uses the runtime's `depthNear`/`depthFar`; with `matchDepthView: false` the lookup is approximate.
 
+### Acquired depth views (`0.6.0`)
+
+`depth.views` is the depth the last `update()` acquired, indexed like the frame's views, for an app that occludes with its own shader. It needs no patched material: `update()` still reads the depth and hides three's depth mesh. Each `DepthViewState` is valid until the next `update()` and reads as source `'none'` once its eye loses depth. The array is empty without a viewer pose, including while the mode is `'off'`.
+
+- `source` is `'gpu'`, `'cpu'` or `'none'`. `texture` is the texture the patched shader binds: a `THREE.ExternalTexture` for `'gpu'`, a `THREE.DataTexture` (red, float) for `'cpu'`, null for `'none'`.
+- `array` and `layer` say whether `texture` is a texture array and which layer to sample.
+- `uv` converts a normalized view UV to a normalized depth UV. Both start at the top left, while clip space starts at the bottom left, so flip `y` first.
+- Decoding follows the patched shader. `'cpu'` data is already in metres: `meters` holds it row-major from the top left, `rawToMeters` is 1 and `near` and `far` are 0. `'gpu'` data is raw: multiply by `rawToMeters` when `near` is 0, otherwise unproject with `near` and `far`. `packed` is true when the raw value sits in the red and alpha channels (`luminance-alpha`).
+- `width` and `height` are the depth image size.
+- `setMode(mode)` changes the requested mode during a session. Acquisition stops or resumes at the next `update()`.
+
 ## Shared helpers
 
 `disposeObjectTree(root, extraTextures?)` disposes every geometry, material and texture under `root` once, including ShaderMaterial uniform textures and instanced meshes; the caller detaches `root`. `@par/xr-workspace/environments/procedural` exports `seededRandom(seed)`, `smoothstep(edge0, edge1, value)` (GLSL argument order, unlike `THREE.MathUtils.smoothstep`), `bakeShade(geometry, base, shade)` and `mergeOwned(parts, name)`. `createStarSpriteTexture({ size = 32, exponent = 1.6, gain = 1 })` builds the soft star sprite.

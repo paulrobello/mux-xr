@@ -47,6 +47,7 @@ export {
   type DepthOcclusionMode,
   type DepthOcclusionOptions,
   type DepthSource,
+  type DepthViewState,
   patchDepthOcclusionShader,
 } from './depth-occlusion';
 export { disposeObjectTree } from './dispose';

@@ -18,9 +18,45 @@ export interface DepthOcclusionOptions {
   binding?: XRWebGLBinding;
 }
 
+/**
+ * The depth acquired for one eye. Valid from an `update()` until the next one: `uv` and `meters` are the
+ * module's own objects, so copy them to keep them.
+ */
+export interface DepthViewState {
+  readonly source: DepthSource;
+  /**
+   * The texture the patched shader binds: an `ExternalTexture` for 'gpu', a `DataTexture` of decoded metres
+   * for 'cpu', null for 'none'.
+   */
+  readonly texture: THREE.Texture | null;
+  /** True when `texture` is a texture array; sample `layer`. */
+  readonly array: boolean;
+  readonly layer: number;
+  /** Normalized view UV to normalized depth UV, both with a top-left origin. */
+  readonly uv: THREE.Matrix4;
+  /** 'gpu': raw texel to metres when `near` is 0. 'cpu': 1, because the data is already in metres. */
+  readonly rawToMeters: number;
+  /** 'gpu': above 0, metres come from a near and far unprojection of the raw value instead. 'cpu': 0. */
+  readonly near: number;
+  readonly far: number;
+  /** 'gpu': the raw value is packed into the red and alpha channels (luminance-alpha). */
+  readonly packed: boolean;
+  readonly width: number;
+  readonly height: number;
+  /** 'cpu': decoded metres, row-major from the top left. Empty for the other sources. */
+  readonly meters: Float32Array;
+}
+
 export interface DepthOcclusion {
   /** Call once per XR frame before rendering. Returns the depth source the views now use. */
   update(frame: XRFrame, referenceSpace: XRReferenceSpace): DepthSource;
+  /**
+   * The depth acquired by the last update, indexed like the frame's views. An entry whose source is 'none'
+   * has no depth. Empty without a viewer pose. No patched material is needed.
+   */
+  readonly views: readonly DepthViewState[];
+  /** Changes the requested mode. Acquisition stops or resumes at the next update. */
+  setMode(mode: DepthOcclusionMode): void;
   /** An occlusion-patched clone, cached per original. Passing a patched material returns it unchanged. */
   material<T extends THREE.Material>(material: T): T;
   /** Replace every mesh, line and points material under `root` with its patched clone. */
@@ -161,14 +197,38 @@ function createView(): DepthView {
   };
 }
 
+type MutableDepthViewState = { -readonly [Key in keyof DepthViewState]: DepthViewState[Key] };
+
+const NO_VIEWS: readonly DepthViewState[] = [];
+const NO_METERS = new Float32Array(0);
+
+function createState(): MutableDepthViewState {
+  return {
+    source: 'none',
+    texture: null,
+    array: false,
+    layer: 0,
+    uv: new THREE.Matrix4(),
+    rawToMeters: 1,
+    near: 0,
+    far: 0,
+    packed: false,
+    width: 0,
+    height: 0,
+    meters: NO_METERS,
+  };
+}
+
 const _uv = new THREE.Vector3();
 
 export function createDepthOcclusion(
   renderer: THREE.WebGLRenderer,
   options: DepthOcclusionOptions = {},
 ): DepthOcclusion {
-  const requested = options.mode ?? 'auto';
+  let requested = options.mode ?? 'auto';
   const views = Array.from({ length: MAX_VIEWS }, createView);
+  const states = Array.from({ length: MAX_VIEWS }, createState);
+  let exposed: readonly DepthViewState[] = NO_VIEWS;
   const uniforms = {
     depthOcclusionSource: { value: 0 },
     depthOcclusionTexture: { value: null as THREE.Texture | null },
@@ -191,6 +251,28 @@ export function createDepthOcclusion(
   function clear(view: DepthView): void {
     view.source = 'none';
     if (view.external) view.external.sourceTexture = null;
+  }
+
+  /** Mirrors each acquired view into its public state. */
+  function publish(count: number): void {
+    for (let i = 0; i < count; i++) {
+      const view = views[i];
+      const state = states[i];
+      state.source = view.source;
+      state.texture =
+        view.source === 'none' ? null : view.source === 'cpu' ? view.texture : view.external;
+      state.array = view.array;
+      state.layer = view.layer;
+      state.uv.copy(view.uv);
+      state.rawToMeters = view.rawToMeters;
+      state.near = view.near;
+      state.far = view.far;
+      state.packed = view.packed;
+      state.width = view.width;
+      state.height = view.height;
+      state.meters = view.source === 'cpu' ? view.meters : NO_METERS;
+    }
+    if (exposed.length !== count) exposed = count === 0 ? NO_VIEWS : states.slice(0, count);
   }
 
   function bindingFor(session: XRSession): XRWebGLBinding | null {
@@ -367,8 +449,15 @@ export function createDepthOcclusion(
         else if (found !== 'gpu') found = view.source;
       }
       active = found;
+      publish(Math.min(pose?.views.length ?? 0, MAX_VIEWS));
       hideThreeMesh(active !== 'none');
       return active;
+    },
+    get views() {
+      return exposed;
+    },
+    setMode(mode) {
+      requested = mode;
     },
     material: patch,
     mask(root) {
@@ -416,6 +505,7 @@ export function createDepthOcclusion(
       if (hiddenMesh) hiddenMesh.visible = true;
       hiddenMesh = null;
       active = 'none';
+      exposed = NO_VIEWS;
     },
   };
 }
