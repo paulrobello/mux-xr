@@ -14,6 +14,8 @@ export function percentile(values: readonly number[], q: number): number {
 export interface ProbeIntervalSecond {
   frames: number;
   intervals: readonly number[];
+  /** True when something besides the scene cost the headset CPU during this second. */
+  disturbed?: boolean;
 }
 
 export interface IntervalStats {

@@ -15,21 +15,29 @@
 // GL submit), draw calls and texture uploads per frame, and the open widgets and pane count.
 //
 // Before sampling, the probe records the environment: headset model and OS build, browser
-// version, battery, the Mac's load, the page's build id and render settings, and every pane's
-// grid. With --out the file starts with that record, holds one record a second, and ends with a
-// summary for each pane count the run passed through. Ctrl-C ends the run early and still
-// prints the summary.
-import { execFileSync } from 'node:child_process';
+// version, the headset's thermal and load state, the Mac's load, the page's build id and render
+// settings, and every pane's grid. Every ten seconds a record carries that headset state again:
+// battery, thermal status and temperatures, GPU load, clock and cap, device and browser CPU, and
+// memory. The read costs the headset a little CPU, so those seconds are flagged, and the summary
+// also counts long frames without them. With --out the file starts with the environment record,
+// holds one record a second, and ends with a summary for each pane count the run passed through.
+// Ctrl-C ends the run early and still prints the summary.
+import { execFile, execFileSync } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { homedir, loadavg } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import {
-  type BatteryReading,
-  type ProbeIntervalSecond,
-  parseBattery,
-  percentile,
-  summarizeIntervals,
-} from './lib/quest-probe-stats';
+  formatTelemetry,
+  formatTelemetrySummary,
+  type HeadsetSample,
+  type HeadsetTelemetry,
+  parseTelemetry,
+  summarizeTelemetry,
+  TELEMETRY_SCRIPT,
+  telemetryRates,
+} from './lib/quest-headset-telemetry';
+import { type ProbeIntervalSecond, percentile, summarizeIntervals } from './lib/quest-probe-stats';
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i], process.argv[i + 1]);
@@ -106,8 +114,14 @@ const evaluate = <T>(expression: string): Promise<T> =>
 
 const prop = (name: string): string =>
   execFileSync(adb, ['shell', 'getprop', name], { encoding: 'utf8' }).trim();
-const readBattery = (): BatteryReading =>
-  parseBattery(execFileSync(adb, ['shell', 'dumpsys', 'battery'], { encoding: 'utf8' }));
+const execFileAsync = promisify(execFile);
+const readHeadset = async (): Promise<HeadsetSample> => {
+  const { stdout } = await execFileAsync(adb, ['shell', TELEMETRY_SCRIPT], {
+    encoding: 'utf8',
+    maxBuffer: 1024 * 1024,
+  });
+  return parseTelemetry(stdout);
+};
 const version = (await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()) as {
   Browser?: string;
   'User-Agent'?: string;
@@ -127,6 +141,10 @@ const contextExpression = `(() => {
 })()`;
 const context = await evaluate<Record<string, unknown> | null>(contextExpression);
 if (!context) throw new Error('This page has no __muxXR. Open the mux-xr page and enter XR first.');
+const headsetTakenAt = Date.now();
+const headsetAtStart = await readHeadset();
+// The sensors themselves stay out of the record. Their groups are in it.
+const { sensors, ...headsetState } = headsetAtStart;
 const environment = {
   kind: 'environment',
   at: new Date().toISOString(),
@@ -136,7 +154,7 @@ const environment = {
   userAgent: version['User-Agent'] ?? null,
   page: target.url,
   hostLoad: loadavg()[0],
-  battery: readBattery(),
+  headsetState,
   ...context,
 };
 console.log(JSON.stringify(environment, null, 1));
@@ -244,9 +262,37 @@ process.on('SIGINT', async () => {
   stopped = true;
 });
 /** The raw seconds behind each pane count in the closing summary. */
-const buckets = new Map<string, { seconds: ProbeIntervalSecond[]; callbacks: number[] }>();
+type Bucket = {
+  seconds: ProbeIntervalSecond[];
+  callbacks: number[];
+  telemetry: HeadsetTelemetry[];
+};
+const buckets = new Map<string, Bucket>();
 let lastGrids: string | undefined;
 let tick = 0;
+/**
+ * One headset read every ten seconds, started here and awaited by nothing: the frame loop keeps
+ * its cadence and the result rides the next record. The read costs the headset a little CPU, so
+ * a record that carries it is flagged as disturbed.
+ */
+let reading: Promise<void> | null = null;
+let ready: HeadsetTelemetry | null = null;
+let previous: HeadsetSample | null = headsetAtStart;
+let previousTakenAt = headsetTakenAt;
+const startRead = (): void => {
+  if (reading) return;
+  const takenAt = Date.now();
+  reading = readHeadset()
+    .then((sample) => {
+      ready = telemetryRates(previous, sample, (takenAt - previousTakenAt) / 1000);
+      previous = sample;
+      previousTakenAt = takenAt;
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      reading = null;
+    });
+};
 const deadline = Date.now() + (CYCLE > 0 ? phases.length * CYCLE + 1 : SECONDS) * 1000;
 console.log(
   'time      fps  int p50/p95/max ms   cb mean/p95 ms  draws/f  up/f  MiB/s  panes widgets',
@@ -271,6 +317,10 @@ while (!stopped && Date.now() < deadline) {
   }>(drain);
   if (!sample) continue;
   tick++;
+  // The read starts after this second's frames were drained, so its cost lands in the next record.
+  if (tick % 10 === 0) startRead();
+  const telemetry = ready;
+  ready = null;
   const intervals = sample.frames.map((f) => f[1]).filter((v) => v > 0);
   const callbacks = sample.frames.map((f) => f[2]);
   const n = Math.max(1, sample.frames.length);
@@ -291,14 +341,19 @@ while (!stopped && Date.now() < deadline) {
     // A pane that printed nothing this second is absent here.
     paints: sample.paints,
     grids: sample.grids !== lastGrids ? sample.grids : undefined,
-    battery: tick % 10 === 1 ? readBattery() : undefined,
+    telemetry: telemetry ?? undefined,
     phase: CYCLE > 0 ? (currentPhase ?? 'full') : undefined,
   };
   lastGrids = sample.grids;
   const paneKey = String(row.panes ?? 0);
-  const bucket = buckets.get(paneKey) ?? { seconds: [], callbacks: [] };
-  bucket.seconds.push({ frames: sample.frames.length, intervals });
+  const bucket = buckets.get(paneKey) ?? { seconds: [], callbacks: [], telemetry: [] };
+  bucket.seconds.push({
+    frames: sample.frames.length,
+    intervals,
+    disturbed: telemetry !== null,
+  });
   bucket.callbacks.push(...callbacks);
+  if (telemetry) bucket.telemetry.push(telemetry);
   buckets.set(paneKey, bucket);
   // The first second of a phase still holds frames rendered across the switch.
   if (CYCLE > 0 && Date.now() - phaseStarted > 1500)
@@ -319,24 +374,27 @@ while (!stopped && Date.now() < deadline) {
       `${row.uploadsPerFrame.toFixed(1)}`.padStart(6) +
       `${row.uploadMiBPerSecond.toFixed(1)}`.padStart(7) +
       `  ${row.panes ?? '-'} ${(row.widgets ?? []).join(',')}${row.phase ? ` [${row.phase}]` : ''}` +
-      (row.battery
-        ? `  battery ${row.battery.level ?? '?'}% ${row.battery.temperatureC ?? '?'}C`
-        : ''),
+      (telemetry ? `\n         headset ${formatTelemetry(telemetry)}` : ''),
   );
 }
 // A cycle run mixes seconds with parts of the scene hidden, so it gets phase means instead.
 if (CYCLE === 0) {
   console.log(
-    '\npanes     s  fps mean/min  int p50/p95/p99/max ms  long>30ms      /s  cb mean/p95 ms',
+    '\npanes     s  fps mean/min  int p50/p95/p99/max ms  long>30ms      /s  quiet /s  cb mean/p95 ms',
   );
   const byPaneCount = [...buckets].sort(([a], [b]) => Number(a) - Number(b));
   for (const [panes, bucket] of byPaneCount) {
     const stats = summarizeIntervals(bucket.seconds);
+    const quiet = summarizeIntervals(bucket.seconds.filter((second) => !second.disturbed));
+    const headset = summarizeTelemetry(bucket.telemetry);
     const summary = {
       ...stats,
+      quietSeconds: quiet.seconds,
+      longFramesPerSecondQuiet: quiet.seconds > 0 ? quiet.longFramesPerSecond : null,
       panes: Number(panes),
       callbackMean: mean(bucket.callbacks),
       callbackP95: percentile(bucket.callbacks, 0.95),
+      headset,
     };
     if (OUT) appendFileSync(OUT, `${JSON.stringify({ kind: 'summary', ...summary })}\n`);
     console.log(
@@ -344,8 +402,10 @@ if (CYCLE === 0) {
         `${`${stats.fpsMean.toFixed(1)}/${stats.fpsMin.toFixed(0)}`.padStart(15)}` +
         `${`${stats.intervalP50.toFixed(1)}/${stats.intervalP95.toFixed(1)}/${stats.intervalP99.toFixed(1)}/${stats.intervalMax.toFixed(1)}`.padStart(25)}` +
         `${String(stats.longFrames).padStart(10)}${stats.longFramesPerSecond.toFixed(2).padStart(11)}` +
+        `${(quiet.seconds > 0 ? quiet.longFramesPerSecond.toFixed(2) : '-').padStart(10)}` +
         `${`${summary.callbackMean.toFixed(2)}/${summary.callbackP95.toFixed(2)}`.padStart(18)}`,
     );
+    if (headset.samples > 0) console.log(`      headset ${formatTelemetrySummary(headset)}`);
   }
 }
 console.error(

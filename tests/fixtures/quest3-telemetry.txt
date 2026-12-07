@@ -1,0 +1,221 @@
+@battery
+Current Battery Service state:
+  AC powered: true
+  USB powered: false
+  Wireless powered: false
+  Dock powered: false
+  Max charging current: 3000000
+  Max charging voltage: 5000000
+  Weak Charger: false
+  Charge counter: 4763000
+  status: 5
+  health: 2
+  present: true
+  level: 100
+  scale: 100
+  voltage: 4309
+  temperature: 260
+  technology: Li-ion
+@thermal
+IsStatusOverride: false
+ThermalEventListeners:
+	callbacks: 4
+	killed: false
+	broadcasts count: -1
+ThermalStatusListeners:
+	callbacks: 4
+	killed: false
+	broadcasts count: -1
+Thermal Status: 0
+Cached temperatures:
+	Temperature{mValue=40.022003, mType=9, mName=nspss-0, mStatus=0}
+	Temperature{mValue=39.624, mType=9, mName=nspss-1, mStatus=0}
+	Temperature{mValue=39.668003, mType=9, mName=nspss-2, mStatus=0}
+	Temperature{mValue=39.759003, mType=3, mName=soc-usr, mStatus=0}
+	Temperature{mValue=36.327003, mType=3, mName=pcb1-usr, mStatus=0}
+	Temperature{mValue=35.495003, mType=3, mName=pcb2-usr, mStatus=0}
+	Temperature{mValue=33.232002, mType=3, mName=pcb3-usr, mStatus=0}
+	Temperature{mValue=0.0, mType=6, mName=pmxr2230-bcl-lvl0, mStatus=0}
+	Temperature{mValue=0.0, mType=6, mName=pmxr2230-bcl-lvl1, mStatus=0}
+	Temperature{mValue=0.0, mType=6, mName=pmxr2230-bcl-lvl2, mStatus=0}
+	Temperature{mValue=31.194002, mType=3, mName=surf-virt-usr, mStatus=0}
+	Temperature{mValue=0.0, mType=6, mName=pm8550b-bcl-lvl0, mStatus=0}
+	Temperature{mValue=0.0, mType=6, mName=pm8550b-bcl-lvl1, mStatus=0}
+	Temperature{mValue=0.0, mType=6, mName=pm8550b-bcl-lvl2, mStatus=0}
+	Temperature{mValue=39.101, mType=3, mName=rf-usr, mStatus=0}
+	Temperature{mValue=30.000002, mType=2, mName=batt-virt-usr, mStatus=0}
+	Temperature{mValue=27.706001, mType=4, mName=usb-conn, mStatus=0}
+	Temperature{mValue=-1312.0, mType=7, mName=pm8550b-ibat-lvl0, mStatus=0}
+	Temperature{mValue=-1312.0, mType=7, mName=pm8550b-ibat-lvl1, mStatus=0}
+	Temperature{mValue=30.000002, mType=2, mName=battery, mStatus=0}
+	Temperature{mValue=27.123001, mType=3, mName=cam0-usr, mStatus=0}
+	Temperature{mValue=26.680002, mType=3, mName=cam1-usr, mStatus=0}
+	Temperature{mValue=24.348001, mType=3, mName=cam2-usr, mStatus=0}
+	Temperature{mValue=24.774002, mType=3, mName=cam3-usr, mStatus=0}
+	Temperature{mValue=27.197, mType=3, mName=cam4-usr, mStatus=0}
+	Temperature{mValue=26.87, mType=3, mName=cam5-usr, mStatus=0}
+	Temperature{mValue=36.0, mType=4, mName=usb, mStatus=0}
+	Temperature{mValue=27.85, mType=3, mName=disp-virt, mStatus=0}
+	Temperature{mValue=36.735, mType=2, mName=pm8550b_tz, mStatus=0}
+	Temperature{mValue=39.982002, mType=1, mName=gpuss-0, mStatus=0}
+	Temperature{mValue=39.978, mType=1, mName=gpuss-1, mStatus=0}
+	Temperature{mValue=39.690002, mType=1, mName=gpuss-2, mStatus=0}
+	Temperature{mValue=39.966003, mType=1, mName=gpuss-3, mStatus=0}
+	Temperature{mValue=40.218002, mType=1, mName=gpuss-4, mStatus=0}
+	Temperature{mValue=40.334003, mType=1, mName=gpuss-5, mStatus=0}
+	Temperature{mValue=39.834003, mType=1, mName=gpuss-6, mStatus=0}
+	Temperature{mValue=39.882004, mType=1, mName=gpuss-7, mStatus=0}
+	Temperature{mValue=25.220001, mType=3, mName=pogo-usr, mStatus=0}
+	Temperature{mValue=41.63, mType=0, mName=cpuss-0, mStatus=0}
+	Temperature{mValue=41.376003, mType=0, mName=cpuss-1, mStatus=0}
+	Temperature{mValue=41.002003, mType=0, mName=cpu-0-0-0, mStatus=0}
+	Temperature{mValue=41.648003, mType=0, mName=cpu-0-0-1, mStatus=0}
+	Temperature{mValue=41.056004, mType=0, mName=cpu-0-1-0, mStatus=0}
+	Temperature{mValue=41.796, mType=0, mName=cpu-0-1-1, mStatus=0}
+	Temperature{mValue=40.754, mType=0, mName=cpu-1-0-0, mStatus=0}
+	Temperature{mValue=40.616, mType=0, mName=cpu-1-0-1, mStatus=0}
+	Temperature{mValue=40.946003, mType=0, mName=cpu-1-1-0, mStatus=0}
+	Temperature{mValue=40.81, mType=0, mName=cpu-1-1-1, mStatus=0}
+	Temperature{mValue=40.506, mType=0, mName=cpu-1-2-0, mStatus=0}
+	Temperature{mValue=40.754, mType=0, mName=cpu-1-2-1, mStatus=0}
+	Temperature{mValue=40.388, mType=0, mName=cpu-1-3-0, mStatus=0}
+	Temperature{mValue=40.638, mType=0, mName=cpu-1-3-1, mStatus=0}
+	Temperature{mValue=30.000002, mType=2, mName=bq27z561-0, mStatus=0}
+HAL Ready: true
+HAL connection:
+	ThermalHAL AIDL 1  connected: yes
+Current temperatures from HAL:
+	Temperature{mValue=23.09, mType=2, mName=batt-virt-usr, mStatus=0}
+	Temperature{mValue=26.000002, mType=2, mName=battery, mStatus=0}
+	Temperature{mValue=26.800001, mType=2, mName=bq27z561-0, mStatus=0}
+	Temperature{mValue=24.801, mType=3, mName=cam0-usr, mStatus=0}
+	Temperature{mValue=24.844002, mType=3, mName=cam1-usr, mStatus=0}
+	Temperature{mValue=21.753, mType=3, mName=cam2-usr, mStatus=0}
+	Temperature{mValue=23.199001, mType=3, mName=cam3-usr, mStatus=0}
+	Temperature{mValue=24.902, mType=3, mName=cam4-usr, mStatus=0}
+	Temperature{mValue=25.041, mType=3, mName=cam5-usr, mStatus=0}
+	Temperature{mValue=29.956001, mType=0, mName=cpu-0-0-0, mStatus=0}
+	Temperature{mValue=30.118002, mType=0, mName=cpu-0-0-1, mStatus=0}
+	Temperature{mValue=29.948002, mType=0, mName=cpu-0-1-0, mStatus=0}
+	Temperature{mValue=30.310001, mType=0, mName=cpu-0-1-1, mStatus=0}
+	Temperature{mValue=30.004002, mType=0, mName=cpu-1-0-0, mStatus=0}
+	Temperature{mValue=29.896002, mType=0, mName=cpu-1-0-1, mStatus=0}
+	Temperature{mValue=30.144001, mType=0, mName=cpu-1-1-0, mStatus=0}
+	Temperature{mValue=30.072, mType=0, mName=cpu-1-1-1, mStatus=0}
+	Temperature{mValue=29.724, mType=0, mName=cpu-1-2-0, mStatus=0}
+	Temperature{mValue=30.04, mType=0, mName=cpu-1-2-1, mStatus=0}
+	Temperature{mValue=29.682001, mType=0, mName=cpu-1-3-0, mStatus=0}
+	Temperature{mValue=30.044, mType=0, mName=cpu-1-3-1, mStatus=0}
+	Temperature{mValue=30.228, mType=0, mName=cpuss-0, mStatus=0}
+	Temperature{mValue=30.022001, mType=0, mName=cpuss-1, mStatus=0}
+	Temperature{mValue=20.592001, mType=3, mName=disp-virt, mStatus=0}
+	Temperature{mValue=30.014002, mType=1, mName=gpuss-0, mStatus=0}
+	Temperature{mValue=30.274002, mType=1, mName=gpuss-1, mStatus=0}
+	Temperature{mValue=29.852001, mType=1, mName=gpuss-2, mStatus=0}
+	Temperature{mValue=30.29, mType=1, mName=gpuss-3, mStatus=0}
+	Temperature{mValue=30.078001, mType=1, mName=gpuss-4, mStatus=0}
+	Temperature{mValue=30.208002, mType=1, mName=gpuss-5, mStatus=0}
+	Temperature{mValue=30.052002, mType=1, mName=gpuss-6, mStatus=0}
+	Temperature{mValue=30.084002, mType=1, mName=gpuss-7, mStatus=0}
+	Temperature{mValue=30.150002, mType=9, mName=nspss-0, mStatus=0}
+	Temperature{mValue=30.054, mType=9, mName=nspss-1, mStatus=0}
+	Temperature{mValue=29.998001, mType=9, mName=nspss-2, mStatus=0}
+	Temperature{mValue=28.852001, mType=3, mName=pcb1-usr, mStatus=0}
+	Temperature{mValue=29.077002, mType=3, mName=pcb2-usr, mStatus=0}
+	Temperature{mValue=28.543001, mType=3, mName=pcb3-usr, mStatus=0}
+	Temperature{mValue=0.0, mType=6, mName=pm8550b-bcl-lvl0, mStatus=0}
+	Temperature{mValue=0.0, mType=6, mName=pm8550b-bcl-lvl1, mStatus=0}
+	Temperature{mValue=0.0, mType=6, mName=pm8550b-bcl-lvl2, mStatus=0}
+	Temperature{mValue=-562.0, mType=7, mName=pm8550b-ibat-lvl0, mStatus=0}
+	Temperature{mValue=-562.0, mType=7, mName=pm8550b-ibat-lvl1, mStatus=0}
+	Temperature{mValue=27.271002, mType=2, mName=pm8550b_tz, mStatus=0}
+	Temperature{mValue=0.0, mType=6, mName=pmxr2230-bcl-lvl0, mStatus=0}
+	Temperature{mValue=0.0, mType=6, mName=pmxr2230-bcl-lvl1, mStatus=0}
+	Temperature{mValue=0.0, mType=6, mName=pmxr2230-bcl-lvl2, mStatus=0}
+	Temperature{mValue=23.721, mType=3, mName=pogo-usr, mStatus=0}
+	Temperature{mValue=29.574001, mType=3, mName=rf-usr, mStatus=0}
+	Temperature{mValue=29.778002, mType=3, mName=soc-usr, mStatus=0}
+	Temperature{mValue=27.336, mType=3, mName=surf-virt-usr, mStatus=0}
+	Temperature{mValue=27.000002, mType=4, mName=usb, mStatus=0}
+	Temperature{mValue=21.385, mType=4, mName=usb-conn, mStatus=0}
+Current cooling devices from HAL:
+	CoolingDevice{mValue=0, mType=0, mName=pwm-tach-fan0}
+	CoolingDevice{mValue=0, mType=0, mName=pwm-tach-fan0-stall}
+Temperature static thresholds from HAL:
+	TemperatureThreshold{mType=2, mName=batt-virt-usr, mHotThrottlingThresholds=[NaN, 58.0, 61.0, 63.0, NaN, NaN, 65.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=2, mName=battery, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=2, mName=bq27z561-0, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=cam0-usr, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=cam1-usr, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=cam2-usr, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=cam3-usr, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=cam4-usr, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=cam5-usr, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpu-0-0-0, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpu-0-0-1, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpu-0-1-0, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpu-0-1-1, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpu-1-0-0, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpu-1-0-1, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpu-1-1-0, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpu-1-1-1, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpu-1-2-0, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpu-1-2-1, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpu-1-3-0, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpu-1-3-1, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpuss-0, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=0, mName=cpuss-1, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=disp-virt, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=1, mName=gpuss-0, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=1, mName=gpuss-1, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=1, mName=gpuss-2, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=1, mName=gpuss-3, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=1, mName=gpuss-4, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=1, mName=gpuss-5, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=1, mName=gpuss-6, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=1, mName=gpuss-7, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=9, mName=nspss-0, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=9, mName=nspss-1, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=9, mName=nspss-2, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=pcb1-usr, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=pcb2-usr, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=pcb3-usr, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=6, mName=pm8550b-bcl-lvl0, mHotThrottlingThresholds=[NaN, 1.0, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=6, mName=pm8550b-bcl-lvl1, mHotThrottlingThresholds=[NaN, 1.0, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=6, mName=pm8550b-bcl-lvl2, mHotThrottlingThresholds=[NaN, 1.0, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=7, mName=pm8550b-ibat-lvl0, mHotThrottlingThresholds=[NaN, 11500.0, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=7, mName=pm8550b-ibat-lvl1, mHotThrottlingThresholds=[NaN, 11500.0, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=2, mName=pm8550b_tz, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=6, mName=pmxr2230-bcl-lvl0, mHotThrottlingThresholds=[NaN, 1.0, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=6, mName=pmxr2230-bcl-lvl1, mHotThrottlingThresholds=[NaN, 1.0, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=6, mName=pmxr2230-bcl-lvl2, mHotThrottlingThresholds=[NaN, 1.0, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=pogo-usr, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=rf-usr, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=soc-usr, mHotThrottlingThresholds=[NaN, 89.0, 92.0, 95.0, NaN, NaN, 115.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=3, mName=surf-virt-usr, mHotThrottlingThresholds=[NaN, 48.0, 50.0, 52.0, NaN, NaN, 60.0], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=4, mName=usb, mHotThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+	TemperatureThreshold{mType=4, mName=usb-conn, mHotThrottlingThresholds=[NaN, 70.0, NaN, NaN, NaN, NaN, NaN], mColdThrottlingThresholds=[NaN, NaN, NaN, NaN, NaN, NaN, NaN]}
+@gpu
+      0       0
+492000000
+690000000
+@cpu
+cpu  5867268 439950 3807253 244515450 70655 1603259 246296 0 0 0
+1 691200 2054400
+1 691200 2054400
+1 1920000 2361600
+1 1920000 2361600
+1 1920000 2361600
+1 1651200 2361600
+  
+  
+@mem
+MemTotal:        7943084 kB
+MemAvailable:    3381744 kB
+@proc
+14700 313714 155803 VmRSS:	  266872 kB
+14761 24 779 VmRSS:	   58180 kB
+14811 269178 56440 VmRSS:	  180572 kB
+17993 19759 4751 VmRSS:	  214772 kB
+32461 45 14 VmRSS:	  198076 kB
+@end
