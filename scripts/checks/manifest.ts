@@ -189,6 +189,17 @@ export const CHECKS: readonly CheckSpec[] = [
     doesNotProve: 'Quest frame cost',
   },
   {
+    name: 'perf-gauge-angles-check',
+    script: 'scripts/perf-gauge-angles-check.ts',
+    purpose:
+      'Plot, bars, budget line and tone mark of the performance gauge from every viewing angle, depth-tested and drawn as an overlay without depth testing, with screenshots',
+    requires: [],
+    optional: ['MUX_XR_SHOTS'],
+    fixture: 'browser-fixture',
+    sendsInput: false,
+    doesNotProve: 'Rendering on a headset or in a stereo XR session',
+  },
+  {
     name: 'host-load-check',
     script: 'scripts/host-load-check.ts',
     purpose: 'Host load meter states rendered from a fake stats source, with screenshots',

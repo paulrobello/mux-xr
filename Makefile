@@ -73,6 +73,9 @@ widgets-clarity-check: ## Browser check: native widgets, filters, poses and pixe
 .PHONY: perf-gauge-check
 perf-gauge-check: ## Browser check: performance gauge update cost
 	bun run scripts/run-check.ts perf-gauge-check
+.PHONY: perf-gauge-angles-check
+perf-gauge-angles-check: ## Browser check: performance gauge layers from every viewing angle
+	bun run scripts/run-check.ts perf-gauge-angles-check
 .PHONY: host-load-check
 host-load-check: ## Browser check: host load meter states from a fake source
 	bun run scripts/run-check.ts host-load-check
