@@ -328,11 +328,13 @@ export function createDepthOcclusion(
     if (!info) return false;
     const { width, height } = info;
     const count = width * height;
-    const raw =
-      session.depthDataFormat === 'float32'
-        ? new Float32Array(info.data)
-        : new Uint16Array(info.data);
-    if (count === 0 || raw.length < count) return false;
+    const float = session.depthDataFormat === 'float32';
+    // The size must be checked first: the view constructor throws on a buffer that holds fewer
+    // than `count` elements, or not a whole number of them.
+    if (count === 0 || info.data.byteLength < count * (float ? 4 : 2)) return false;
+    const raw = float
+      ? new Float32Array(info.data, 0, count)
+      : new Uint16Array(info.data, 0, count);
     if (view.meters.length !== count || view.width !== width || view.height !== height) {
       view.texture?.dispose();
       view.meters = new Float32Array(count);

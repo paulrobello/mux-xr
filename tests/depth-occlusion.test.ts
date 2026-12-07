@@ -73,6 +73,53 @@ function compiled(material: THREE.Material, renderer: THREE.WebGLRenderer) {
   return shader;
 }
 
+/** A 2x2 depth image followed by unrelated data in the same buffer. */
+function paddedCpuInfo(
+  values: number[],
+  tail: number[],
+  format: 'float32' | 'uint16',
+): XRCPUDepthInformation {
+  const data =
+    format === 'float32'
+      ? new Float32Array(values.length + tail.length)
+      : new Uint16Array(values.length + tail.length);
+  data.set(values);
+  data.set(tail, values.length);
+  return {
+    width: 2,
+    height: 2,
+    data: data.buffer,
+    rawValueToMeters: 1,
+    normDepthBufferFromNormView: identity,
+  } as unknown as XRCPUDepthInformation;
+}
+
+/**
+ * Byte sizes of the Float32Array and Uint16Array values built while `run` executes over a
+ * buffer of their own. A view over one of `foreign` is not an allocation.
+ */
+function typedArraysBuiltDuring(run: () => unknown, foreign: ArrayBuffer[]): number[] {
+  const sizes: number[] = [];
+  const globals = globalThis as unknown as Record<string, unknown>;
+  const swapped = [Float32Array, Uint16Array].map((Real) => {
+    const proxy = new Proxy(Real, {
+      construct(target, args, newTarget) {
+        const built = Reflect.construct(target, args, newTarget) as ArrayBufferView;
+        if (!foreign.includes(built.buffer as ArrayBuffer)) sizes.push(built.byteLength);
+        return built;
+      },
+    });
+    return { name: Real.name, Real, proxy };
+  });
+  try {
+    for (const { name, proxy } of swapped) globals[name] = proxy;
+    run();
+  } finally {
+    for (const { name, Real } of swapped) globals[name] = Real;
+  }
+  return sizes;
+}
+
 describe('CPU depth', () => {
   it('reads float32 depth per view with a top-left origin', () => {
     const { occlusion } = setup();
@@ -91,6 +138,83 @@ describe('CPU depth', () => {
     expect(occlusion.depthAt(1, 0.9, 0.9)).toBe(8);
     expect(occlusion.depthAt(0, 1.5, 0.5)).toBeNull();
     expect(occlusion.depthAt(3, 0.5, 0.5)).toBeNull();
+  });
+
+  it('reads only the image from a buffer that holds more than the depth image', () => {
+    const float = setup().occlusion;
+    const left = paddedCpuInfo([1, 2, 3, 4], [90, 91, 92, 93], 'float32');
+    const right = paddedCpuInfo([5, 6, 7, 8], [94, 95, 96, 97], 'float32');
+    expect(
+      float.update(
+        frame((view) => (view === views[0] ? left : right)),
+        reference,
+      ),
+    ).toBe('cpu');
+    expect(Array.from(float.views[0].meters)).toEqual([1, 2, 3, 4]);
+    expect(Array.from(float.views[1].meters)).toEqual([5, 6, 7, 8]);
+
+    const short = setup().occlusion;
+    const values = paddedCpuInfo([1000, 2000, 3000, 0], [94, 95, 96, 97], 'uint16');
+    expect(
+      short.update(
+        frame(() => values, { depthDataFormat: 'luminance-alpha' }),
+        reference,
+      ),
+    ).toBe('cpu');
+    expect(Array.from(short.views[1].meters)).toEqual([1000, 2000, 3000, 0]);
+  });
+
+  it('treats a buffer smaller than the depth image as missing depth', () => {
+    const { occlusion } = setup();
+    const float = cpuInfo([1, 2, 3], 2, 2, 'float32');
+    expect(() =>
+      occlusion.update(
+        frame(() => float),
+        reference,
+      ),
+    ).not.toThrow();
+    const odd = {
+      width: 2,
+      height: 2,
+      data: new ArrayBuffer(7),
+      rawValueToMeters: 1,
+      normDepthBufferFromNormView: identity,
+    } as unknown as XRCPUDepthInformation;
+    expect(
+      occlusion.update(
+        frame(() => odd, { depthDataFormat: 'luminance-alpha' }),
+        reference,
+      ),
+    ).toBe('none');
+    expect(occlusion.views.map((view) => view.source)).toEqual(['none', 'none']);
+  });
+
+  it('allocates nothing the size of the depth image on a stereo CPU-depth update', () => {
+    const { occlusion } = setup();
+    const width = 160;
+    const height = 160;
+    const infos = views.map((view) =>
+      cpuInfo(
+        new Array<number>(width * height).fill(views.indexOf(view) + 1),
+        width,
+        height,
+        'uint16',
+      ),
+    );
+    const update = () =>
+      occlusion.update(
+        frame((view) => (view === views[0] ? infos[0] : infos[1]), {
+          depthDataFormat: 'luminance-alpha',
+        }),
+        reference,
+      );
+    // The first update sizes the metres buffers the later ones reuse.
+    expect(update()).toBe('cpu');
+    const allocated = typedArraysBuiltDuring(
+      update,
+      infos.map((info) => info.data),
+    );
+    expect(allocated.filter((bytes) => bytes >= width * height * 2)).toEqual([]);
   });
 
   it('scales 16-bit depth by rawValueToMeters and applies normDepthBufferFromNormView', () => {
