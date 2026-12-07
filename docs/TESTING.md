@@ -132,6 +132,22 @@ Bring a private pair up from clean like this (first documented 2026-11-17; re-ve
 
 Browser and simulated XR checks establish software behavior. Verify real controller and hand interactions, text readability, passthrough, microphone permissions, and comfort on the headset. Capacity and frame pacing require a measured headset workload. The owner reported that the controller build worked well on Quest 3. Hand input still requires physical acceptance.
 
+### Headset frame probe
+
+`bun run scripts/quest-frame-probe.ts [--seconds N] [--match text] [--out file.jsonl] [--cycle N]` samples the running app over USB. Plug in the headset with USB debugging authorized, open the page in the Quest Browser and enter XR before starting it. The probe wraps the WebGL draw calls and `XRSession.requestAnimationFrame` of the live page until that page reloads, and it refuses a page that does not run the app.
+
+The run opens with the environment: headset model and OS build, browser version, battery level and temperature, the Mac's load average, the page's build id, the render settings and each pane's grid. Each second then prints frames, frame interval p50/p95/max, callback mean/p95, draws and uploads, the pane count, the open widgets and how many times each pane painted. An idle pane paints nothing and is absent from that count. The battery is read every ten seconds. The run ends with one row per pane count: seconds, frames a second as a mean and a minimum, interval p50/p95/p99/max, gaps over 30 ms with their rate, and callback cost. Ctrl-C ends the run early and still prints the summary.
+
+With `--out`, the file holds the environment record, one record a second and a summary record per pane count. `--cycle N` hides one scene group at a time to price it. These numbers describe the headset they ran on. Desktop timings never stand in for them.
+
+A capacity run takes about seven minutes:
+
+1. Plug in a headset that has been off the head for a while, open the LAN preview with the background and foveation to measure, and note the battery temperature in the environment record.
+2. From the Mac, start the probe with an output file under `.local/evidence/`, for example `bun run scripts/quest-frame-probe.ts --seconds 420 --match 4240 --out .local/evidence/quest-capacity-2026-12-06.jsonl`.
+3. In the headset, enter XR with two panes and the keyboard open and hold still for a minute. Add two panes at a time and hold still for a minute at each count. At each count, judge whether the terminal text reads at working distance.
+4. Repeat right after twenty minutes of wear, into a second file, for the warm comparison.
+5. Put both summaries, their environment records and the readability verdicts in a report under `docs/performance/`. Take defaults and limits from these rows.
+
 ## Evidence
 
 See [historical verification](verification.md), [core compatibility](core-0.96.0-review.md), and the [performance reports](performance/) for recorded results.

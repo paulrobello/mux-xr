@@ -13,10 +13,23 @@
 //
 // Each second prints fps, frame interval p50/p95/max, rAF callback mean/p95 (main-thread JS and
 // GL submit), draw calls and texture uploads per frame, and the open widgets and pane count.
+//
+// Before sampling, the probe records the environment: headset model and OS build, browser
+// version, battery, the Mac's load, the page's build id and render settings, and every pane's
+// grid. With --out the file starts with that record, holds one record a second, and ends with a
+// summary for each pane count the run passed through. Ctrl-C ends the run early and still
+// prints the summary.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, loadavg } from 'node:os';
 import { join } from 'node:path';
+import {
+  type BatteryReading,
+  type ProbeIntervalSecond,
+  parseBattery,
+  percentile,
+  summarizeIntervals,
+} from './lib/quest-probe-stats';
 
 const args = new Map<string, string>();
 for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i], process.argv[i + 1]);
@@ -91,6 +104,44 @@ const evaluate = <T>(expression: string): Promise<T> =>
     );
   });
 
+const prop = (name: string): string =>
+  execFileSync(adb, ['shell', 'getprop', name], { encoding: 'utf8' }).trim();
+const readBattery = (): BatteryReading =>
+  parseBattery(execFileSync(adb, ['shell', 'dumpsys', 'battery'], { encoding: 'utf8' }));
+const version = (await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json()) as {
+  Browser?: string;
+  'User-Agent'?: string;
+};
+const contextExpression = `(() => {
+  const s = window.__muxXR?.getState?.();
+  if (!s) return null;
+  const scene = s.scene ?? {};
+  return {
+    buildId: s.buildId,
+    pixelRatio: devicePixelRatio,
+    settings: { foveation: scene.foveation, background: scene.background,
+      filtering: scene.filtering, colorMode: scene.terminalColorMode,
+      crispFocusedTerminal: scene.crispFocusedTerminal },
+    grids: (s.streams ?? []).map((stream) => stream.id + ' ' + stream.cols + 'x' + stream.rows),
+  };
+})()`;
+const context = await evaluate<Record<string, unknown> | null>(contextExpression);
+if (!context) throw new Error('This page has no __muxXR. Open the mux-xr page and enter XR first.');
+const environment = {
+  kind: 'environment',
+  at: new Date().toISOString(),
+  headset: `${prop('ro.product.manufacturer')} ${prop('ro.product.model')}`,
+  os: `Android ${prop('ro.build.version.release')} (${prop('ro.build.display.id')})`,
+  browser: version.Browser ?? null,
+  userAgent: version['User-Agent'] ?? null,
+  page: target.url,
+  hostLoad: loadavg()[0],
+  battery: readBattery(),
+  ...context,
+};
+console.log(JSON.stringify(environment, null, 1));
+if (OUT) writeFileSync(OUT, `${JSON.stringify(environment)}\n`);
+
 const install = `(() => {
   if (window.__questProbe) return 'already';
   const probe = { frames: [], draws: 0, uploads: 0, uploadBytes: 0 };
@@ -132,14 +183,19 @@ console.error(`probe ${await evaluate<string>(install)}`);
 const drain = `(() => {
   const p = window.__questProbe; const frames = p.frames; p.frames = [];
   const s = window.__muxXR?.getState?.();
+  p.paints ??= {};
+  const paints = {};
+  for (const stream of s?.streams ?? []) {
+    const total = stream.damage ? stream.damage.damageScans + stream.damage.fullScans : null;
+    if (total !== null) {
+      if (p.paints[stream.id] !== undefined) paints[stream.id] = total - p.paints[stream.id];
+      p.paints[stream.id] = total;
+    }
+  }
   return { frames, widgets: s?.scene?.widgets ?? null, panes: s?.attached?.length ?? null,
-    xr: s?.scene?.xrMode ?? null };
+    xr: s?.scene?.xrMode ?? null, paints,
+    grids: (s?.streams ?? []).map((stream) => stream.id + ' ' + stream.cols + 'x' + stream.rows).join(' ') };
 })()`;
-const pct = (values: number[], q: number): number => {
-  if (!values.length) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
-};
 const mean = (values: number[]): number =>
   values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
 const groupsExpression = `(() => {
@@ -181,16 +237,21 @@ let phaseIndex = -1;
 let phaseStarted = 0;
 let currentPhase: string | null = null;
 const restore = () => evaluate<number>(hideExpression(null));
+/** Set by Ctrl-C, so a run cut short still prints its summary. */
+let stopped = false;
 process.on('SIGINT', async () => {
   await restore();
-  process.exit(130);
+  stopped = true;
 });
-if (OUT) writeFileSync(OUT, '');
+/** The raw seconds behind each pane count in the closing summary. */
+const buckets = new Map<string, { seconds: ProbeIntervalSecond[]; callbacks: number[] }>();
+let lastGrids: string | undefined;
+let tick = 0;
 const deadline = Date.now() + (CYCLE > 0 ? phases.length * CYCLE + 1 : SECONDS) * 1000;
 console.log(
   'time      fps  int p50/p95/max ms   cb mean/p95 ms  draws/f  up/f  MiB/s  panes widgets',
 );
-while (Date.now() < deadline) {
+while (!stopped && Date.now() < deadline) {
   if (CYCLE > 0 && Date.now() - phaseStarted >= CYCLE * 1000) {
     phaseIndex++;
     if (phaseIndex >= phases.length) break;
@@ -205,27 +266,40 @@ while (Date.now() < deadline) {
     widgets: string[] | null;
     panes: number | null;
     xr: string | null;
+    paints: Record<string, number>;
+    grids: string;
   }>(drain);
   if (!sample) continue;
+  tick++;
   const intervals = sample.frames.map((f) => f[1]).filter((v) => v > 0);
   const callbacks = sample.frames.map((f) => f[2]);
   const n = Math.max(1, sample.frames.length);
   const row = {
     at: new Date().toISOString(),
     frames: sample.frames.length,
-    intervalP50: pct(intervals, 0.5),
-    intervalP95: pct(intervals, 0.95),
+    intervalP50: percentile(intervals, 0.5),
+    intervalP95: percentile(intervals, 0.95),
     intervalMax: Math.max(0, ...intervals),
     callbackMean: mean(callbacks),
-    callbackP95: pct(callbacks, 0.95),
+    callbackP95: percentile(callbacks, 0.95),
     drawsPerFrame: sample.frames.reduce((a, f) => a + f[3], 0) / n,
     uploadsPerFrame: sample.frames.reduce((a, f) => a + f[4], 0) / n,
     uploadMiBPerSecond: sample.frames.reduce((a, f) => a + f[5], 0) / 1048576,
     panes: sample.panes,
     widgets: sample.widgets,
     xr: sample.xr,
+    // A pane that printed nothing this second is absent here.
+    paints: sample.paints,
+    grids: sample.grids !== lastGrids ? sample.grids : undefined,
+    battery: tick % 10 === 1 ? readBattery() : undefined,
     phase: CYCLE > 0 ? (currentPhase ?? 'full') : undefined,
   };
+  lastGrids = sample.grids;
+  const paneKey = String(row.panes ?? 0);
+  const bucket = buckets.get(paneKey) ?? { seconds: [], callbacks: [] };
+  bucket.seconds.push({ frames: sample.frames.length, intervals });
+  bucket.callbacks.push(...callbacks);
+  buckets.set(paneKey, bucket);
   // The first second of a phase still holds frames rendered across the switch.
   if (CYCLE > 0 && Date.now() - phaseStarted > 1500)
     phaseStats.set(row.phase ?? 'full', [
@@ -244,9 +318,39 @@ while (Date.now() < deadline) {
       `${row.drawsPerFrame.toFixed(0)}`.padStart(7) +
       `${row.uploadsPerFrame.toFixed(1)}`.padStart(6) +
       `${row.uploadMiBPerSecond.toFixed(1)}`.padStart(7) +
-      `  ${row.panes ?? '-'} ${(row.widgets ?? []).join(',')}${row.phase ? ` [${row.phase}]` : ''}`,
+      `  ${row.panes ?? '-'} ${(row.widgets ?? []).join(',')}${row.phase ? ` [${row.phase}]` : ''}` +
+      (row.battery
+        ? `  battery ${row.battery.level ?? '?'}% ${row.battery.temperatureC ?? '?'}C`
+        : ''),
   );
 }
+// A cycle run mixes seconds with parts of the scene hidden, so it gets phase means instead.
+if (CYCLE === 0) {
+  console.log(
+    '\npanes     s  fps mean/min  int p50/p95/p99/max ms  long>30ms      /s  cb mean/p95 ms',
+  );
+  const byPaneCount = [...buckets].sort(([a], [b]) => Number(a) - Number(b));
+  for (const [panes, bucket] of byPaneCount) {
+    const stats = summarizeIntervals(bucket.seconds);
+    const summary = {
+      ...stats,
+      panes: Number(panes),
+      callbackMean: mean(bucket.callbacks),
+      callbackP95: percentile(bucket.callbacks, 0.95),
+    };
+    if (OUT) appendFileSync(OUT, `${JSON.stringify({ kind: 'summary', ...summary })}\n`);
+    console.log(
+      `${panes.padStart(5)}${String(stats.seconds).padStart(7)}` +
+        `${`${stats.fpsMean.toFixed(1)}/${stats.fpsMin.toFixed(0)}`.padStart(15)}` +
+        `${`${stats.intervalP50.toFixed(1)}/${stats.intervalP95.toFixed(1)}/${stats.intervalP99.toFixed(1)}/${stats.intervalMax.toFixed(1)}`.padStart(25)}` +
+        `${String(stats.longFrames).padStart(10)}${stats.longFramesPerSecond.toFixed(2).padStart(11)}` +
+        `${`${summary.callbackMean.toFixed(2)}/${summary.callbackP95.toFixed(2)}`.padStart(18)}`,
+    );
+  }
+}
+console.error(
+  `host load ${environment.hostLoad.toFixed(2)} before, ${loadavg()[0].toFixed(2)} after`,
+);
 if (CYCLE > 0) {
   await restore();
   const full = mean(phaseStats.get('full') ?? []);
