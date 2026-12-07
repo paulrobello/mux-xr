@@ -13,7 +13,7 @@ import {
   toggleRun,
 } from './timer-state';
 import { applyUIEnvironment } from './ui-environment';
-import { disposeOwned, markWidgetClose, type SpatialWidget } from './widget';
+import { disposeOwned, markWidgetClose, type SpatialWidget, stackOrder } from './widget';
 
 // 0.27 m leaves 15 mm to each clock body once centred in the actual gap (see the registry).
 export const TIMER_WIDTH = 0.27;
@@ -98,12 +98,14 @@ export function createTimerWidget(
   );
   body.name = 'timer-body';
   body.position.z = -0.012;
+  body.renderOrder = stackOrder(0);
   const face = new THREE.Mesh(
     new THREE.BoxGeometry(FACE_WIDTH, FACE_HEIGHT, 0.025),
     lit({ color: FACE_COLOR, roughness: 0.65, metalness: 0.18 }),
   );
   face.name = 'timer-face';
   face.position.z = 0.014;
+  face.renderOrder = stackOrder(1);
   root.add(body, face);
 
   const control = (
@@ -155,6 +157,7 @@ export function createTimerWidget(
   );
   displayPlate.name = 'timer-display-plate';
   displayPlate.position.set(0, DISPLAY_Y, 0.03);
+  displayPlate.renderOrder = stackOrder(2);
   const flash = new THREE.Mesh(
     new THREE.PlaneGeometry(CONTENT_WIDTH, DISPLAY_HEIGHT),
     new THREE.MeshBasicMaterial({
@@ -166,6 +169,7 @@ export function createTimerWidget(
   );
   flash.name = 'timer-flash';
   flash.position.set(0, DISPLAY_Y, 0.031);
+  flash.renderOrder = stackOrder(3);
   flash.visible = false;
   const display = createScalableLabel('5:00', CONTENT_WIDTH, 0.08, { backplate: false });
   display.name = 'timer-display';

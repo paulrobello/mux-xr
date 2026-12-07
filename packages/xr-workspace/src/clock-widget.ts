@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { tagAccentMaterial } from './accent-colors';
 import { createScalableLabel, updateScalableLabel } from './labels';
 import { applyUIEnvironment } from './ui-environment';
-import { disposeOwned, markWidgetClose, type SpatialWidget } from './widget';
+import { disposeOwned, markWidgetClose, type SpatialWidget, stackOrder } from './widget';
 
 /** The two clock faces. Each is its own widget kind with its own saved pose. */
 export type ClockKind = 'digital-clock' | 'analog-clock';
@@ -73,6 +73,7 @@ export function createClockWidget(
     'clock-body',
   );
   body.position.z = -0.012;
+  body.renderOrder = stackOrder(0);
   body.userData.inputAction = 'grabWidget';
   const face = addBox(
     root,
@@ -81,6 +82,7 @@ export function createClockWidget(
     'clock-face',
   );
   face.position.z = 0.014;
+  face.renderOrder = stackOrder(1);
   face.userData.inputAction = 'grabWidget';
 
   const close = createScalableLabel('×', 0.055, 0.055, { background: '#223946' });
@@ -124,6 +126,7 @@ export function createClockWidget(
     );
     for (const geometry of markerGeometries) geometry.dispose();
     markers.name = 'clock-markers';
+    markers.renderOrder = stackOrder(2);
     markers.userData.inputAction = 'grabWidget';
     root.add(markers);
     const handMaterial = lit({
@@ -152,6 +155,7 @@ export function createClockWidget(
     for (const [index, hand] of [hourHand, minuteHand, secondHand].entries()) {
       hand.geometry.translate(0, (hand.geometry as THREE.BoxGeometry).parameters.height / 2, 0);
       hand.position.z = 0.052 + index * 0.006;
+      hand.renderOrder = stackOrder(3 + index);
       hand.userData.inputAction = 'grabWidget';
     }
   }

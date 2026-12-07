@@ -398,6 +398,7 @@ export {
   isWidgetCloseControl,
   markWidgetClose,
   type SpatialWidget,
+  stackOrder,
   WIDGET_CLOSE_CONTROL,
 } from './widget';
 export {

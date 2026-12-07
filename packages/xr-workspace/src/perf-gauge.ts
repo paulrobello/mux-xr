@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createScalableLabel, updateScalableLabel } from './labels';
 import { applyUIEnvironment } from './ui-environment';
-import { disposeOwned, markWidgetClose, type SpatialWidget } from './widget';
+import { disposeOwned, markWidgetClose, type SpatialWidget, stackOrder } from './widget';
 
 /** A sample of frame pacing. Send samples at about 2 Hz for a 20-second history. */
 export interface PerfSample {
@@ -149,22 +149,6 @@ const PLOT_HEIGHT = 0.07;
 const FPS_Y = 0.05;
 const WORST_Y = 0.004;
 
-/**
- * Back-to-front draw order of the parts stacked in front of the body. They sit millimetres apart
- * and pass the depth test between themselves, but a host that draws the widget as an overlay with
- * no depth test has only this order to layer them: three.js otherwise sorts by each part's
- * bounding-sphere centre, which reorders them once the viewer is above or beside the widget. The
- * values stay below 0, where a host keeps its label backplates and text.
- */
-const STACK_ORDER = {
-  body: -6,
-  face: -5,
-  plot: -4,
-  sparkline: -3,
-  budget: -2,
-  tone: -1,
-} as const;
-
 let nextGaugeId = 1;
 
 function setText(label: THREE.Mesh, text: string): void {
@@ -195,14 +179,14 @@ export function createPerfGaugeWidget(
     lit({ color: BODY_COLOR, roughness: 0.62, metalness: 0.32 }),
   );
   body.name = 'perf-gauge-body';
-  body.renderOrder = STACK_ORDER.body;
+  body.renderOrder = stackOrder(0);
   body.position.z = -0.012;
   const face = new THREE.Mesh(
     new THREE.BoxGeometry(PERF_GAUGE_WIDTH - 0.035, PERF_GAUGE_HEIGHT - 0.035, 0.025),
     lit({ color: FACE_COLOR, roughness: 0.65, metalness: 0.18 }),
   );
   face.name = 'perf-gauge-face';
-  face.renderOrder = STACK_ORDER.face;
+  face.renderOrder = stackOrder(1);
   face.position.z = 0.014;
   root.add(body, face);
 
@@ -226,11 +210,11 @@ export function createPerfGaugeWidget(
   const tone = new THREE.MeshBasicMaterial({ color: PERF_TONE_COLORS.unknown });
   const dot = new THREE.Mesh(new THREE.CircleGeometry(0.014, 24), tone);
   dot.name = 'perf-gauge-tone';
-  dot.renderOrder = STACK_ORDER.tone;
+  dot.renderOrder = stackOrder(5);
   dot.position.set(PLOT_LEFT + 0.016, FPS_Y, 0.03);
   const warning = new THREE.Mesh(new THREE.CircleGeometry(0.019, 3, Math.PI / 2), tone);
   warning.name = 'perf-gauge-warning';
-  warning.renderOrder = STACK_ORDER.tone;
+  warning.renderOrder = stackOrder(5);
   warning.position.set(PLOT_LEFT + 0.016, FPS_Y - 0.004, 0.03);
   warning.visible = false;
   root.add(dot, warning);
@@ -272,7 +256,7 @@ export function createPerfGaugeWidget(
     new THREE.MeshBasicMaterial({ color: PLOT_COLOR }),
   );
   plot.name = 'perf-gauge-plot';
-  plot.renderOrder = STACK_ORDER.plot;
+  plot.renderOrder = stackOrder(2);
   plot.position.set(0, PLOT_BOTTOM + PLOT_HEIGHT / 2, 0.028);
   root.add(plot);
 
@@ -282,7 +266,7 @@ export function createPerfGaugeWidget(
     new THREE.MeshBasicMaterial({ color: BUDGET_COLOR, transparent: true, opacity: 0.7 }),
   );
   budget.name = 'perf-gauge-budget';
-  budget.renderOrder = STACK_ORDER.budget;
+  budget.renderOrder = stackOrder(4);
   budget.position.set(0, PLOT_BOTTOM + PLOT_HEIGHT / 2, 0.032);
   root.add(budget);
 
@@ -317,7 +301,7 @@ export function createPerfGaugeWidget(
   });
   const spark = new THREE.Mesh(sparkGeometry, sparkMaterial);
   spark.name = 'perf-gauge-sparkline';
-  spark.renderOrder = STACK_ORDER.sparkline;
+  spark.renderOrder = stackOrder(3);
   spark.position.z = 0.03;
   // Positions change in place, so the default bounds would go stale.
   spark.frustumCulled = false;

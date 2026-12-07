@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { tagAccentMaterial } from './accent-colors';
 import { createScalableLabel } from './labels';
 import { applyUIEnvironment } from './ui-environment';
-import { disposeOwned, markWidgetClose, type SpatialWidget } from './widget';
+import { disposeOwned, markWidgetClose, type SpatialWidget, stackOrder } from './widget';
 
 export const STICKY_NOTE_KIND = 'sticky-note';
 export const STICKY_NOTE_WIDTH = 0.34;
@@ -44,12 +44,14 @@ export function createStickyNoteWidget(
   );
   body.name = 'sticky-note-body';
   body.position.z = -0.006;
+  body.renderOrder = stackOrder(0);
   const face = new THREE.Mesh(
     new THREE.BoxGeometry(STICKY_NOTE_WIDTH - 0.02, STICKY_NOTE_HEIGHT - 0.02, 0.01),
     lit({ color: FACE_COLOR, roughness: 0.75, metalness: 0.1 }),
   );
   face.name = 'sticky-note-face';
   face.position.z = 0.006;
+  face.renderOrder = stackOrder(1);
   // The accent strip across the top reads as the note's adhesive edge and follows the accent color.
   const strip = new THREE.Mesh(
     new THREE.BoxGeometry(STICKY_NOTE_WIDTH - CORNER - 0.02, STRIP_HEIGHT, 0.012),
@@ -57,6 +59,7 @@ export function createStickyNoteWidget(
   );
   strip.name = 'sticky-note-strip';
   strip.position.set(-CORNER / 2, STICKY_NOTE_HEIGHT / 2 - 0.01 - STRIP_HEIGHT / 2, 0.012);
+  strip.renderOrder = stackOrder(2);
   root.add(body, face, strip);
 
   const fullText = options.text ?? '';

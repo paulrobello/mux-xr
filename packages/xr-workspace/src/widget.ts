@@ -31,6 +31,22 @@ export function isWidgetCloseControl(object: THREE.Object3D): boolean {
   return object.userData.widgetControl === WIDGET_CLOSE_CONTROL;
 }
 
+const STACK_LEVELS = 6;
+
+/**
+ * `renderOrder` of the part at `depth` in a widget's stack: 0 is the body, 1 the face, and each
+ * higher number a part stacked in front of the one before it. The parts rely on the depth test
+ * between themselves, which a host that draws a widget as an overlay may turn off. Order alone
+ * must then layer them, and three.js's default sorts by each part's bounding-sphere centre, which
+ * changes with the viewing angle. Every value stays below 0, where a host keeps its label
+ * backplates and text.
+ */
+export function stackOrder(depth: number): number {
+  if (!Number.isInteger(depth) || depth < 0 || depth >= STACK_LEVELS)
+    throw new RangeError(`A widget stacks parts at depths 0 to ${STACK_LEVELS - 1}`);
+  return depth - STACK_LEVELS;
+}
+
 function disposeMaterial(material: THREE.Material | THREE.Material[]): void {
   for (const item of Array.isArray(material) ? material : [material]) item.dispose();
 }
