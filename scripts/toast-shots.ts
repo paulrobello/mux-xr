@@ -17,7 +17,7 @@ writeFileSync(
   entry,
   `import * as THREE from ${JSON.stringify(join(repoRoot, 'node_modules/three/build/three.module.js'))};
 import { createMessageToastLayer } from ${JSON.stringify(join(repoRoot, 'src/xr/message-toasts.ts'))};
-import { waitForLabelSync } from ${JSON.stringify(join(repoRoot, 'src/xr/labels.ts'))};
+import { waitForLabelSync } from ${JSON.stringify(join(repoRoot, 'packages/xr-workspace/src/labels.ts'))};
 import { parseToastRequest } from ${JSON.stringify(join(repoRoot, 'src/toast-contract.ts'))};
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(2);

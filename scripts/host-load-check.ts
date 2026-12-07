@@ -17,8 +17,8 @@ writeFileSync(
   entry,
   `import * as THREE from ${JSON.stringify(join(repoRoot, 'node_modules/three/build/three.module.js'))};
 import { createHostLoadWidget } from ${JSON.stringify(join(repoRoot, 'src/xr/host-load.ts'))};
-import { waitForLabelSync } from ${JSON.stringify(join(repoRoot, 'src/xr/labels.ts'))};
-import { createUIEnvironment } from ${JSON.stringify(join(repoRoot, 'src/xr/ui-environment.ts'))};
+import { waitForLabelSync } from ${JSON.stringify(join(repoRoot, 'packages/xr-workspace/src/labels.ts'))};
+import { createUIEnvironment } from ${JSON.stringify(join(repoRoot, 'packages/xr-workspace/src/ui-environment.ts'))};
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(2);
 renderer.setSize(640, 380);

@@ -24,9 +24,9 @@ const entry = join(root, 'perf-gauge-entry.ts');
 writeFileSync(
   entry,
   `import * as THREE from ${JSON.stringify(join(repoRoot, 'node_modules/three/build/three.module.js'))};
-import { createPerfGaugeWidget } from ${JSON.stringify(join(repoRoot, 'src/xr/perf-gauge.ts'))};
-import { waitForLabelSync } from ${JSON.stringify(join(repoRoot, 'src/xr/labels.ts'))};
-import { createUIEnvironment } from ${JSON.stringify(join(repoRoot, 'src/xr/ui-environment.ts'))};
+import { createPerfGaugeWidget } from ${JSON.stringify(join(repoRoot, 'packages/xr-workspace/src/perf-gauge.ts'))};
+import { waitForLabelSync } from ${JSON.stringify(join(repoRoot, 'packages/xr-workspace/src/labels.ts'))};
+import { createUIEnvironment } from ${JSON.stringify(join(repoRoot, 'packages/xr-workspace/src/ui-environment.ts'))};
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(2);
 renderer.setSize(640, 400);
