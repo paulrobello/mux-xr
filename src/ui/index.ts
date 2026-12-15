@@ -280,6 +280,7 @@ export function mountWorkspaceUI(
     renderAgents: () => agentRoster.render(),
   });
   const { renderTree, renderPanes } = sidebar;
+  renderPanes();
   const commandLibrary = mountCommandLibrary({
     root,
     storage,
@@ -483,6 +484,7 @@ export function mountWorkspaceUI(
       if (!changed && paneBadge(paneId) === before) return;
       renderPanes();
       if (paneBadge(paneId) !== before) renderTree();
+      else sidebar.updateTreeStatus(paneId, status);
     },
     setPaneCreation(state) {
       paneCreation = { ...state };

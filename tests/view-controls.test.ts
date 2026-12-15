@@ -110,6 +110,31 @@ describe('held-pane exit badge in the page sidebar', () => {
 });
 
 describe('terminal view lifecycle controls', () => {
+  it('tracks the stream status separately from pane selection and attachment', () => {
+    const root = document.createElement('div');
+    const ui = mountWorkspaceUI(root, { onConnect: () => undefined });
+    const row = () => root.querySelector('[data-tree] [data-pane="pane-a"]');
+    expect(root.querySelector('.empty-state')?.textContent).toContain('Open Demo');
+    ui.update({ panes: [pane] });
+    expect(root.querySelector('.empty-state')?.textContent).toContain('Select a pane');
+    expect(row()?.querySelector('.pane-pip.connected')).toBeNull();
+    ui.setAttachedPaneIds([pane.id]);
+    ui.setActivePane(pane.id);
+    const focusedRow = row();
+    for (const status of ['connecting', 'connected', 'paused', 'error'] as const) {
+      ui.setPaneStatus?.(pane.id, status);
+      expect(row()).toBe(focusedRow);
+      expect(row()?.getAttribute('aria-pressed')).toBe('true');
+      expect(root.querySelector('[data-select]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(row()?.querySelector(`.pane-pip.${status}`)).toBeTruthy();
+      expect(row()?.querySelector('small')?.textContent).toBe(`pane-a · ${status}`);
+    }
+    ui.setAttachedPaneIds([]);
+    expect(row()?.getAttribute('aria-pressed')).toBe('false');
+    expect(row()?.querySelector('small')?.textContent).toBe('pane-a');
+    ui.destroy();
+  });
+
   it('routes browser close and connection actions for attached panes', () => {
     const root = document.createElement('div');
     const onClosePane = vi.fn();

@@ -194,7 +194,8 @@ export function createDesktopPanels(
     surface.canvas.setAttribute('aria-label', `${surface.pane.title} terminal output`);
     updateSize(surface, surface.canvas);
     body.append(surface.canvas);
-    panel.append(header, controls, body);
+    header.append(controls);
+    panel.append(header, body);
     grid.append(panel);
     let drag:
       | {

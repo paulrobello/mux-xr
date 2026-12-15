@@ -36,20 +36,14 @@
 .brand {
   display: flex;
   align-items: center;
+  white-space: nowrap;
   gap: 10px;
   font-size: 12px;
   letter-spacing: 0.14em;
   font-weight: 700;
 }
 .brand-mark {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--cyan);
-  color: var(--cyan);
-  font-size: 14px;
-  border-radius: 7px;
+  flex: none;
 }
 .demo-badge {
   font-size: 10px;
@@ -89,6 +83,7 @@
 .top-actions {
   margin-left: auto;
   display: flex;
+  align-items: center;
   gap: 9px;
 }
 .mux-ui button {
@@ -122,6 +117,8 @@
   border-color: #537080;
 }
 .quiet svg,
+.stage-tools svg,
+.mini-btn svg,
 .icon-btn svg,
 .connect-btn svg,
 .send-btn svg {
@@ -161,16 +158,25 @@
 .side-heading {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   color: var(--muted);
   font-size: 11px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   padding: 0 8px 12px;
 }
-.mini-btn {
+.mux-ui .mini-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
   border: 0;
+  border-radius: 4px;
   color: var(--muted);
-  font-size: 18px;
+}
+.mux-ui .mini-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
 }
 .tree {
   overflow: auto;
@@ -200,12 +206,12 @@
   border-radius: 6px;
   background: transparent;
 }
-.tree-pane:hover,
-.tree-pane.selected {
+.tree-pane:hover {
   background: var(--surface-2);
 }
 .tree-pane.selected {
-  box-shadow: inset 2px 0 var(--cyan);
+  background: #203c48;
+  box-shadow: inset 0 0 0 1px #50808c;
 }
 .tree-pane b,
 .tree-pane small {
@@ -229,7 +235,23 @@
   height: 7px;
   margin-top: 6px;
   border-radius: 50%;
+  border: 1px solid var(--muted);
+}
+.pane-pip.connected {
   background: #6ecfa8;
+  border-color: transparent;
+}
+.pane-pip.connecting,
+.pane-pip.paused {
+  background: var(--amber);
+  border-color: transparent;
+}
+.pane-pip.disconnected,
+.pane-pip.closed,
+.pane-pip.exited,
+.pane-pip.error {
+  background: #ee776f;
+  border-color: transparent;
 }
 .setup {
   border-top: 1px solid var(--line);
@@ -247,6 +269,7 @@
   gap: 6px;
 }
 .endpoint-row input,
+.setup [data-streamer-api-key],
 .command-row select,
 .compose-row textarea,
 .settings-panel select {
@@ -261,8 +284,19 @@
     SFMono-Regular,
     monospace;
 }
-.endpoint-row input {
+.endpoint-row input,
+.setup [data-streamer-api-key] {
   width: 100%;
+}
+.setup .streamer-key {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.setup small,
+.hint {
+  color: var(--muted);
+  font-size: 11px;
 }
 .connect-btn {
   border-radius: 5px;
@@ -270,23 +304,22 @@
   padding: 0 10px;
 }
 .hint {
-  font-size: 10px;
-  color: #71818b;
   margin: 8px 0 0;
 }
 .picture-pick-row {
   margin-top: 6px;
 }
 .stage {
-  padding: 27px clamp(20px, 4vw, 58px);
+  padding: 22px clamp(16px, 2.5vw, 40px);
   overflow: auto;
 }
 .stage-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 20px;
-  align-items: flex-start;
-  margin-bottom: 22px;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 18px;
 }
 h1 {
   font-size: 26px;
@@ -298,15 +331,34 @@ h1 {
   color: var(--muted);
   margin: 0;
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
 .stage-tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
+.mux-ui .stage-tools .secondary,
+.mux-ui .top-actions .quiet {
+  min-height: 34px;
+  padding: 7px 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.mux-ui [data-action="xr"] {
+  background: #192b38;
+  border-color: #3a5363;
+}
+.mux-ui .stage-tools .secondary:hover,
+.mux-ui .top-actions .quiet:hover {
+  background: #264455;
+}
 .panes {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
-  gap: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 .pane {
   min-height: 270px;
@@ -371,8 +423,8 @@ h1 {
   margin-top: 7px;
 }
 .empty-state {
-  grid-column: 1 / -1;
-  min-height: 430px;
+  width: 100%;
+  min-height: clamp(240px, 48vh, 500px);
   display: grid;
   place-content: center;
   text-align: center;
@@ -389,24 +441,9 @@ h1 {
   margin: 0 auto;
   font-size: 13px;
 }
-.empty-orbit {
-  width: 64px;
-  height: 64px;
-  border: 1px solid #45626e;
-  border-radius: 50%;
+.empty-panes {
+  width: 148px;
   margin: auto;
-  position: relative;
-}
-.empty-orbit:after {
-  content: "";
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--cyan);
-  left: 8px;
-  top: 9px;
-  box-shadow: 0 0 14px var(--cyan);
 }
 .drawer,
 .settings-panel {
@@ -619,10 +656,6 @@ h1 {
   .mux-body {
     grid-template-columns: 205px 1fr;
   }
-  .quiet {
-    font-size: 0;
-    padding: 9px;
-  }
   .stage {
     padding: 20px 16px;
   }
@@ -631,9 +664,6 @@ h1 {
   }
   .stage-tools {
     margin-top: 14px;
-  }
-  .panes {
-    grid-template-columns: 1fr;
   }
   .sidebar {
     padding-left: 8px;

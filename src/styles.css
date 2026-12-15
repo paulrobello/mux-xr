@@ -26,7 +26,15 @@ textarea {
 .attached-selector {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #344857;
+  border-radius: 6px;
+  background: #111b25;
+}
+.attached-selector.active {
+  border-color: #66d5e7;
+  background: #203c48;
 }
 .mux-ui .command-editor button {
   min-height: 34px;
@@ -36,16 +44,33 @@ textarea {
   background: #192b38;
   color: #dcebf2;
 }
-.attached-selector > button:first-child {
+.mux-ui .attached-selector > button {
+  flex: none;
+  min-height: 34px;
+  padding: 6px 9px;
+  font-size: 12px;
+  color: var(--muted);
   border: 0;
-  padding: 8px 12px;
-  background: #17212d;
-  color: #c9d8e3;
   border-radius: 4px;
+  background: transparent;
 }
-.attached-selector.active > button:first-child {
-  background: #203c48;
+.mux-ui .attached-selector > [data-select] {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: 12px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mux-ui .attached-selector.active > [data-select] {
   color: #a7eeef;
+}
+.mux-ui .attached-selector > button:hover {
+  background: #264455;
+  color: var(--text);
 }
 .command-editor {
   display: grid;
@@ -146,7 +171,12 @@ textarea {
   }
 }
 @media (max-width: 600px) {
+  .mux-ui {
+    display: flex;
+    flex-direction: column;
+  }
   .mux-ui .mux-top {
+    flex: none;
     height: auto;
     min-height: 74px;
     padding: 12px;
@@ -167,7 +197,9 @@ textarea {
   .mux-ui .mux-body {
     display: flex;
     flex-direction: column;
-    height: calc(100% - 91px);
+    flex: 1;
+    min-height: 0;
+    height: auto;
     overflow-y: auto;
   }
   .mux-ui .sidebar {
@@ -191,15 +223,6 @@ textarea {
     min-width: 0;
     padding: 16px 12px;
     overflow: visible;
-  }
-  .mux-ui .stage-tools {
-    flex-wrap: wrap;
-  }
-  .mux-ui .panes {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 12px;
   }
   .mux-ui .scene-host {
     height: 330px;
@@ -225,6 +248,15 @@ textarea {
     min-width: 0;
     padding: 4px 2px;
     font-size: 10px;
+  }
+}
+@media (max-width: 420px) {
+  .mux-ui .brand-name,
+  .mux-ui .stage-tools svg {
+    display: none;
+  }
+  .mux-ui .stage-tools button {
+    padding-inline: 8px;
   }
 }
 .mux-ui .tree-create {

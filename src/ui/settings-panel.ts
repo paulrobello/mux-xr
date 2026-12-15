@@ -75,8 +75,9 @@ export function mountSettingsPanel(deps: SettingsPanelDeps): SettingsPanel {
   // store. The value never leaves the page except on streamer connections; no XR control exists,
   // because typing a secret on-quest through the spatial keyboard is hostile.
   const streamerKey = document.createElement('label');
+  streamerKey.className = 'streamer-key';
   streamerKey.innerHTML =
-    '<span>Streamer API key</span><input data-streamer-api-key type="password" autocomplete="off" spellcheck="false" aria-label="Streamer API key" placeholder="Streamer --api-key value; leave empty for none"><small>Sent to the streamer when it requires an API key. Applies on the next connect and never appears in links, notices or diagnostics.</small>';
+    '<span>Streamer API key</span><input data-streamer-api-key type="password" autocomplete="off" spellcheck="false" aria-label="Streamer API key" placeholder="Optional"><small>Used on the next connection if required. Never shown in links, notices or diagnostics.</small>';
   root.querySelector('.setup')?.append(streamerKey);
   const streamerKeyInput = streamerKey.querySelector<HTMLInputElement>('[data-streamer-api-key]');
   if (!streamerKeyInput) throw new Error('Streamer API key control missing');

@@ -36,13 +36,15 @@
 }
 .desktop-terminal-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   border-bottom: 1px solid #293746;
   background: #111b25;
 }
-.desktop-terminal-heading {
-  flex: 1 1 auto;
+.mux-ui .desktop-terminal-heading {
+  flex: 1 1 190px;
   min-width: 0;
+  overflow-wrap: anywhere;
   padding: 10px 12px;
   border: 0;
   background: transparent;
@@ -68,32 +70,33 @@
     sans-serif;
   letter-spacing: 0.04em;
 }
-.desktop-terminal-heading[aria-pressed="true"] {
+.mux-ui .desktop-terminal-heading[aria-pressed="true"] {
   color: #a7eeef;
 }
-.desktop-terminal-heading:hover,
+.mux-ui .desktop-terminal-heading:hover,
 .desktop-terminal-toolbar button:hover {
   background: #203c48;
 }
 .desktop-terminal-controls {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border-bottom: 1px solid #293746;
-  background: #0b121a;
 }
-.desktop-terminal-action {
+.mux-ui .desktop-terminal-action {
+  min-height: 34px;
   padding: 5px 9px;
   border: 1px solid #304958;
   border-radius: 4px;
   background: transparent;
   color: #9aabb6;
   font:
-    11px ui-sans-serif,
+    12px ui-sans-serif,
     system-ui,
     sans-serif;
 }
-.desktop-terminal-action:hover {
+.mux-ui .desktop-terminal-action:hover {
   border-color: #66d5e7;
   color: #edf4f8;
   background: #172934;

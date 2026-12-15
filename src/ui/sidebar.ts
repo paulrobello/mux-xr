@@ -19,6 +19,7 @@ export interface SidebarDeps {
 export interface Sidebar {
   /** Redraws the workspace tree, including the agent roster. */
   renderTree(): void;
+  updateTreeStatus(id: string, status: TerminalStatus): void;
   /** Redraws the attached-pane selectors in the stage. */
   renderPanes(): void;
 }
@@ -33,6 +34,21 @@ export function mountSidebar(deps: SidebarDeps): Sidebar {
   const exitBadge = (paneId: string): string => {
     const badge = deps.paneBadge(paneId);
     return badge ? `<small class="pane-exit-badge">${escapeHtml(badge)}</small>` : '';
+  };
+  const paneButton = (pane: PaneDescriptor): string => {
+    const selected = pane.id === deps.activePaneId();
+    const status = deps.paneStatus(pane.id);
+    return `<button class="tree-pane ${selected ? 'selected' : ''}" data-pane="${escapeHtml(pane.id)}" aria-pressed="${selected}">
+      <span aria-hidden="true" class="pane-pip ${status ?? ''}"></span>
+      <span><b>${escapeHtml(pane.title)}</b><small>${escapeHtml(pane.id)}${status ? ` · ${status}` : ''}</small>${exitBadge(pane.id)}</span>
+    </button>`;
+  };
+  const updateTreeStatus = (id: string, status: TerminalStatus): void => {
+    const row = deps.root.querySelector(`[data-tree] [data-pane="${CSS.escape(id)}"]`);
+    const pip = row?.querySelector('.pane-pip');
+    const detail = row?.querySelector('small');
+    if (pip) pip.className = `pane-pip ${status}`;
+    if (detail) detail.textContent = `${id} · ${status}`;
   };
   const renderTree = (): void => {
     deps.renderAgents();
@@ -87,12 +103,7 @@ export function mountSidebar(deps: SidebarDeps): Sidebar {
                     branch(
                       window[0].windowId,
                       window[0].windowName,
-                      window
-                        .map(
-                          (pane) =>
-                            `<button class="tree-pane ${pane.id === deps.activePaneId() ? 'selected' : ''}" data-pane="${escapeHtml(pane.id)}"><span class="pane-pip"></span><span><b>${escapeHtml(pane.title)}</b><small>${escapeHtml(pane.id)}</small>${exitBadge(pane.id)}</span></button>`,
-                        )
-                        .join(''),
+                      window.map(paneButton).join(''),
                     ),
                   )
                   .join('') + createButton(session[0].sessionId, session[0].sessionName),
@@ -112,11 +123,23 @@ export function mountSidebar(deps: SidebarDeps): Sidebar {
       ? attached
           .map(
             (pane) =>
-              `<div class="attached-selector ${pane.id === deps.activePaneId() ? 'active' : ''}"><button data-select="${escapeHtml(pane.id)}">${escapeHtml(pane.title)}</button>${exitBadge(pane.id)}<button class="text-btn" data-toggle-connection="${escapeHtml(pane.id)}" aria-label="${escapeHtml(connectionActionLabel(deps.paneStatus(pane.id)))} ${escapeHtml(pane.title)}" title="${escapeHtml(connectionActionTitle(pane.title, deps.paneStatus(pane.id)))}">${escapeHtml(connectionActionLabel(deps.paneStatus(pane.id)))}</button><button class="icon-btn" data-close="${escapeHtml(pane.id)}" aria-label="Close view for ${escapeHtml(pane.title)}" title="Close this viewer and keep the terminal running">${icon('close')}</button></div>`,
+              `<div class="attached-selector ${pane.id === deps.activePaneId() ? 'active' : ''}"><button data-select="${escapeHtml(pane.id)}" aria-pressed="${pane.id === deps.activePaneId()}">${escapeHtml(pane.title)}</button>${exitBadge(pane.id)}<button class="text-btn" data-toggle-connection="${escapeHtml(pane.id)}" aria-label="${escapeHtml(connectionActionLabel(deps.paneStatus(pane.id)))} ${escapeHtml(pane.title)}" title="${escapeHtml(connectionActionTitle(pane.title, deps.paneStatus(pane.id)))}">${escapeHtml(connectionActionLabel(deps.paneStatus(pane.id)))}</button><button class="icon-btn" data-close="${escapeHtml(pane.id)}" aria-label="Close view for ${escapeHtml(pane.title)}" title="Close this viewer and keep the terminal running">${icon('close')}</button></div>`,
           )
           .join('')
-      : '<div class="empty-state"><div class="empty-orbit"></div><h2>No panes attached</h2><p>Choose a pane from the workspace tree to attach it to the XR scene.</p></div>';
+      : `<div class="empty-state">
+          <svg class="empty-panes" viewBox="0 0 160 92" fill="none" aria-hidden="true">
+            <g stroke="#476273" stroke-width="1.5" stroke-linejoin="round">
+              <path fill="#111b25" d="M5 16 48 27v50L5 72zM155 16l-43 11v50l43-5z"/>
+              <path d="m5 27 43 10m64 0 43-10M14 40l12 2m-12 6 20 3m112-11-12 2m12 6-20 3"/>
+              <rect x="40" y="10" width="80" height="62" rx="5" fill="#101923" stroke="#83b6c5"/>
+              <path d="M40 23h80M48 17h3m4 0h3m4 0h3"/>
+            </g>
+            <path d="m56 37 10 9-10 9m17 0h15" stroke="#8be0ea" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <h2>No panes attached</h2>
+          <p>${deps.snapshot().panes.length ? 'Select a pane in Workspace to open its terminal.' : 'Your streamer’s panes appear in Workspace. Open Demo to try sample terminals.'}</p>
+        </div>`;
   };
 
-  return { renderTree, renderPanes };
+  return { renderTree, renderPanes, updateTreeStatus };
 }

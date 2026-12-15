@@ -10,8 +10,25 @@ export function escapeHtml(value: string): string {
   );
 }
 
-export function icon(name: 'close' | 'link' | 'xr' | 'send' | 'plus' | 'settings'): string {
+export function icon(
+  name:
+    | 'close'
+    | 'link'
+    | 'xr'
+    | 'send'
+    | 'plus'
+    | 'settings'
+    | 'refresh'
+    | 'commands'
+    | 'keyboard'
+    | 'widgets',
+): string {
   const paths: Record<string, string> = {
+    refresh: '<path d="M20 11a8 8 0 1 0-2 6.3M20 4v7h-7"/>',
+    commands: '<path d="m4 6 6 6-6 6m9 0h7"/>',
+    keyboard:
+      '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 15h8"/>',
+    widgets: '<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.1.1l1.4-1.4a5 5 0 0 0-7.1-7.1L10 6"/><path d="M14 11a5 5 0 0 0-7.1-.1L5.5 12.3a5 5 0 0 0 7.1 7.1L14 18"/>',
     xr: '<path d="M4 9.5A2.5 2.5 0 0 1 6.5 7h11A2.5 2.5 0 0 1 20 9.5v5a2.5 2.5 0 0 1-4.6 1.3L14 14h-4l-1.4 1.8A2.5 2.5 0 0 1 4 14.5v-5Z"/><circle cx="8" cy="11" r="1"/><circle cx="16" cy="11" r="1"/>',
