@@ -536,6 +536,35 @@ describe('native XR controller event routing', () => {
     second.container.remove();
   });
 
+  it('keeps both scroll strips in sync with the panel entrance fade', () => {
+    const { workspace, container } = fixture();
+    try {
+      fakeXR.frame?.(0);
+      workspace.addTerminal(surface(pane('new')));
+      workspace.setTerminalOpacity('new', 0.4);
+      const panel = workspace.scene.getObjectByName('terminal-panel-new') as THREE.Group;
+      const frame = (panel.getObjectByName('terminal-frame') as THREE.Mesh)
+        .material as THREE.MeshStandardMaterial;
+      const strips = ['terminal-scroll-strip', 'terminal-scroll-strip-left'].map(
+        (name) => (panel.getObjectByName(name) as THREE.Mesh).material as THREE.MeshBasicMaterial,
+      );
+      const opacity = strips[0].opacity;
+      for (const time of [50, 100, 125]) fakeXR.frame?.(time);
+      for (const strip of strips) expect(strip.opacity).toBeCloseTo(opacity / 2);
+      workspace.toggleFocusMode('pane-b');
+      for (let time = 175; time <= 575; time += 50) fakeXR.frame?.(time);
+      for (const strip of strips) expect(strip.opacity).toBeCloseTo(0);
+      workspace.toggleFocusMode();
+      for (let time = 625; time <= 1025; time += 50) fakeXR.frame?.(time);
+      for (const strip of strips) expect(strip.opacity).toBeCloseTo(opacity);
+      expect(frame.opacity).toBeCloseTo(0.4);
+      expect(frame.depthWrite).toBe(false);
+    } finally {
+      workspace.dispose();
+      container.remove();
+    }
+  });
+
   it('draws the scroll strip after the panes with depth so photos behind it cannot paint over it', () => {
     const { workspace } = fixture();
     const panel = workspace.scene.getObjectByName('terminal-panel-pane-b') as THREE.Group;

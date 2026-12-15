@@ -18,6 +18,7 @@ import { getAction } from '../../src/xr/panel-actions';
 import type { createWorkspaceScene } from '../../src/xr/scene';
 import { terminalWarpPoint } from '../../src/xr/terminal-warp';
 import { WIDGET_REGISTRY } from '../../src/xr/widget-registry';
+import * as widgetTypes from '../../src/xr/widget-types';
 import {
   aimController,
   aimControllerAtScreen,
@@ -908,7 +909,9 @@ describe('native XR controller event routing', () => {
     it('uses the focused agent project when its shell sends no directory', () => {
       vi.useFakeTimers();
       vi.spyOn(Math, 'random').mockReturnValue(0);
+      const channels = vi.spyOn(widgetTypes, 'createWidgetChannels');
       const { workspace, left, container, hostRequests } = fixture();
+      const publish = vi.spyOn(channels.mock.results[0].value.focusedPane, 'publish');
       const asked = (protocol: string): string[] =>
         hostRequests.filter((request) => request.protocol === protocol).map((r) => r.material);
       const frame = (afterMs: number): void => {
@@ -925,7 +928,9 @@ describe('native XR controller event routing', () => {
           { ...rosterRow('pane-a'), project: 'alpha' },
           { ...rosterRow('pane-b'), project: 'beta' },
         ]);
+        publish.mockClear();
         frame(0);
+        expect(publish).toHaveBeenCalledOnce();
         frame(1500);
         expect(asked('mux-xr-repo-status-v1').at(-1)).toBe('\n~/Repos/alpha');
         expect(asked('mux-xr-kanban-strip-v1').at(-1)).toBe(

@@ -153,6 +153,22 @@ describe('native XR controller event routing', () => {
     container.remove();
   });
 
+  it('skips gaze intersections on desktop when headset gaze input is enabled', () => {
+    fakeXR.presenting = false;
+    const { workspace, container } = fixture();
+    try {
+      workspace.setGazeInputEnabled(true);
+      const screen = workspace.scene.getObjectByName('terminal-surface') as THREE.Mesh;
+      const raycast = vi.spyOn(screen, 'raycast');
+      fakeXR.frame?.(0);
+      fakeXR.frame?.(400);
+      expect(raycast).not.toHaveBeenCalled();
+    } finally {
+      workspace.dispose();
+      container.remove();
+    }
+  });
+
   it('routes keys to the head-gaze dwell target only when enabled and keeps it over the keyboard', async () => {
     const session = { addEventListener: vi.fn() };
     vi.stubGlobal('navigator', { xr: { requestSession: async () => session } });

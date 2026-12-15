@@ -464,7 +464,7 @@ export const createTerminalPanels = (deps: TerminalPanelsDeps): TerminalPanelsCo
     setTerminalBackgroundOpacity(panel.screen.material, panel.opacity * factor);
     panel.frame.material.opacity = panel.opacity * factor;
     panel.frame.material.transparent = true;
-    panel.frame.material.depthWrite = factor >= 1;
+    panel.frame.material.depthWrite = false;
     panel.frameAccent.material.opacity =
       (panel.id === deps.mutableState.selectedTerminalId ? 1 : panel.opacity) * factor;
     for (const strip of Object.values(panel.scrollStrips))
@@ -478,9 +478,9 @@ export const createTerminalPanels = (deps: TerminalPanelsDeps): TerminalPanelsCo
     panel.frameAccent.material.opacity =
       panel.id === deps.mutableState.selectedTerminalId ? 1 : panel.opacity;
     panel.frameAccent.material.depthWrite = !transparent;
+    frame.depthWrite = !transparent;
     if (frame.transparent === transparent) return;
     frame.transparent = transparent;
-    frame.depthWrite = !transparent;
     frame.needsUpdate = true;
   };
   const update = (deltaSeconds: number): void => {
@@ -494,12 +494,13 @@ export const createTerminalPanels = (deps: TerminalPanelsDeps): TerminalPanelsCo
       }
       entrance.elapsed = Math.min(ENTRANCE_FADE_DURATION, entrance.elapsed + delta);
       const factor = entrance.elapsed / ENTRANCE_FADE_DURATION;
-      applyEntranceFade(panel, factor);
-      if (entrance.elapsed >= ENTRANCE_FADE_DURATION) {
-        entrances.delete(id);
-        // Canonical material state, exactly as a panel that never faded would sit.
-        applyTerminalOpacityNow(panel);
-      }
+      deps.paneFocus.rebase(panel.root, () => {
+        applyEntranceFade(panel, factor);
+        if (entrance.elapsed >= ENTRANCE_FADE_DURATION) {
+          entrances.delete(id);
+          applyTerminalOpacityNow(panel);
+        }
+      });
     }
   };
 

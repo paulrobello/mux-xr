@@ -1779,12 +1779,12 @@ export function createWorkspaceScene(
     panel.scrollStrips.right.visible = side !== 'left';
     panel.scrollStrips.left.visible = side !== 'right';
   };
-  const syncStripOpacity = (): void => {
-    for (const panel of terminalPanels.panels.values())
-      for (const strip of Object.values(panel.scrollStrips)) {
-        const active = [...stripScrolls.values()].some((drag) => drag.strip === strip);
-        strip.material.opacity = active ? SCROLL_STRIP_ACTIVE_OPACITY : SCROLL_STRIP_OPACITY;
-      }
+  // Entrance and Focus fades own the underlying opacity, including while a strip is held.
+  const highlightedStrips = new Map<ScrollStripMesh, number>();
+  const restoreStripOpacity = (): void => {
+    if (!highlightedStrips.size) return;
+    for (const [strip, opacity] of highlightedStrips) strip.material.opacity = opacity;
+    highlightedStrips.clear();
   };
   const copyTextSelection = (source: THREE.Group): void => {
     const selection = textSelection;
@@ -2507,6 +2507,7 @@ export function createWorkspaceScene(
         return panel && isPanelShown(panel) ? { object: panel.root, top: panel.height / 2 } : null;
       },
     });
+    restoreStripOpacity();
     paneFocus.update(deltaSeconds);
     radialMenu.update(radialDelta);
     if (poseRestorePending && renderer?.xr.isPresenting) {
@@ -2530,14 +2531,12 @@ export function createWorkspaceScene(
     const focusedCwd = focusedPanel
       ? focusedPanel.surface.cwd || rosterDirectories.get(focusedPanel.id) || null
       : null;
-    for (const widget of widgets.values()) {
-      widgetChannels.focusedPane.publish(
-        focusedPanel?.id ?? null,
-        focusedCwd,
-        focusedPanel?.surface.cwdHost ?? null,
-      );
-      widget.update(nowMs);
-    }
+    widgetChannels.focusedPane.publish(
+      focusedPanel?.id ?? null,
+      focusedCwd,
+      focusedPanel?.surface.cwdHost ?? null,
+    );
+    for (const widget of widgets.values()) widget.update(nowMs);
     hierarchyNavigator?.update(
       deltaSeconds,
       renderer?.xr.isPresenting ? renderer.xr.getCamera() : camera,
@@ -2929,7 +2928,6 @@ export function createWorkspaceScene(
       pokeSources.add(controller);
       showHover(null);
     }
-    if (pokeSources.size) gazeInputState = { candidateId: null, emphasizedId: null, since: time };
     for (const [object, pair] of pairGrabs) {
       const [first, second] = pair.controllers;
       const firstSpace = handInput.manipulationSpace(first);
@@ -3136,7 +3134,20 @@ export function createWorkspaceScene(
       }
     }
     lodWasPresenting = Boolean(renderer?.xr.isPresenting);
-    if (mutableState.gazeInputEnabled && !radialMenu.root.visible && !warpEdit) {
+    if (
+      mutableState.gazeInputEnabled &&
+      mutableState.xrMode !== 'desktop' &&
+      !radialMenu.root.visible &&
+      !warpEdit &&
+      inputMode !== 'command-editor' &&
+      dragStates.size === 0 &&
+      pokeSources.size === 0 &&
+      stripScrolls.size === 0 &&
+      keyborbInput.held().size === 0 &&
+      mouseCaptures.size === 0 &&
+      textSelection?.phase !== 'dragging' &&
+      textSelection?.phase !== 'copying'
+    ) {
       const gazeCamera = renderer?.xr.isPresenting ? renderer.xr.getCamera() : camera;
       gazeCamera.updateMatrixWorld(true);
       raycaster.far = camera.far;
@@ -3152,35 +3163,27 @@ export function createWorkspaceScene(
       ).find((entry) => isControlVisible(entry.object))?.object;
       let target: THREE.Object3D | null = hit ?? null;
       while (target && !target.userData.terminalId) target = target.parent;
-      if (
-        mutableState.gazeInputEnabled &&
-        mutableState.xrMode !== 'desktop' &&
-        inputMode !== 'command-editor' &&
-        dragStates.size === 0 &&
-        pokeSources.size === 0 &&
-        stripScrolls.size === 0 &&
-        keyborbInput.held().size === 0 &&
-        mouseCaptures.size === 0 &&
-        textSelection?.phase !== 'dragging' &&
-        textSelection?.phase !== 'copying'
-      ) {
-        const nextGaze = updateGaze(
-          gazeInputState,
-          (target?.userData.terminalId as string | undefined) ?? null,
-          time,
-        );
-        if (nextGaze.emphasizedId && nextGaze.emphasizedId !== gazeInputState.emphasizedId) {
-          gazeRetargeting = true;
-          selectTerminal(nextGaze.emphasizedId);
-          gazeRetargeting = false;
-        }
-        gazeInputState = nextGaze;
+      const nextGaze = updateGaze(
+        gazeInputState,
+        (target?.userData.terminalId as string | undefined) ?? null,
+        time,
+      );
+      if (nextGaze.emphasizedId && nextGaze.emphasizedId !== gazeInputState.emphasizedId) {
+        gazeRetargeting = true;
+        selectTerminal(nextGaze.emphasizedId);
+        gazeRetargeting = false;
       }
-      if (dragStates.size) gazeInputState = { candidateId: null, emphasizedId: null, since: time };
+      gazeInputState = nextGaze;
+    } else if (gazeInputState.candidateId !== null) {
+      gazeInputState = { candidateId: null, emphasizedId: null, since: time };
     }
     if (renderer?.xr.isPresenting) updateStripScrolls();
     else stripScrolls.clear();
-    syncStripOpacity();
+    for (const { strip } of stripScrolls.values()) {
+      if (highlightedStrips.has(strip)) continue;
+      highlightedStrips.set(strip, strip.material.opacity);
+      strip.material.opacity = SCROLL_STRIP_ACTIVE_OPACITY;
+    }
     if (renderer?.xr.isPresenting) {
       let hover: THREE.Object3D | null = null;
       let bodyHover: THREE.Object3D | null = null;
@@ -6093,6 +6096,7 @@ export function createWorkspaceScene(
     if (gripActive()) return;
     releaseAllMouse();
     stripScrolls.clear();
+    restoreStripOpacity();
     showHover(null);
     gazeInputState = { candidateId: null, emphasizedId: null, since: 0 };
     if (paneFocus.activeId) {

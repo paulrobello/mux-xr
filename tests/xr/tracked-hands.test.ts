@@ -504,21 +504,22 @@ describe('native XR controller event routing', () => {
         THREE.BufferGeometry,
         THREE.MeshBasicMaterial
       >;
+      for (const time of [51, 101, 151, 201, 251]) fakeXR.frame?.(time);
       const rest = strip.material.opacity;
       const line = 0.8 / 24;
       const aim = (y: number, time: number): void => {
         aimControllerAtScreen(controller, strip, new THREE.Vector3(0, y, 0));
         fakeXR.frame?.(time);
       };
-      aim(0, 10);
+      aim(0, 260);
       nativeEvent(0, 'selectstart');
-      aim(-line * 0.6, 20);
-      aim(-line * 2.7, 30);
+      aim(-line * 0.6, 270);
+      aim(-line * 2.7, 280);
       expect(actions.scrollTerminal).toHaveBeenCalledExactlyOnceWith('pane-b', -2);
       expect(strip.material.opacity).toBeGreaterThan(rest);
       expect(workspace.state.selectedTerminalId).toBe('pane-b');
       workspace.toggleFocusMode('pane-b');
-      aim(-line * 9, 40);
+      aim(-line * 9, 290);
       expect(actions.scrollTerminal).toHaveBeenCalledTimes(1);
       expect(strip.material.opacity).toBe(rest);
     });
