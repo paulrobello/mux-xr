@@ -2,8 +2,8 @@
 
 The modules here are vendored from Paul Robello's MIT-licensed
 `par-term-emu-core-rust` web frontend at the core release pinned in the
-project-root `core-release.json` (currently v0.96.0, commit
-`b6c5964e715702336db297817ddb8c0bf947006c`).
+project-root `core-release.json` (currently v0.100.0, commit
+`e61f00c5191ebb534cea172953111754d6e2daed`).
 
 - `terminal_pb.ts` is the generated `protoc-gen-es` schema, byte-identical
   to the binding at that tag. SHA-256:
