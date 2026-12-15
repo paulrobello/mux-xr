@@ -98,19 +98,56 @@ describe('clipboard controller', () => {
   });
 
   it('a superseding clipboard action drops an in-flight host paste read', async () => {
-    let releaseRead: (value: string) => void = () => {};
-    vi.mocked(harness.deps.bridge.read).mockImplementation(
-      () =>
-        new Promise<string>((resolve) => {
-          releaseRead = resolve;
-        }),
-    );
+    harness.deps.actions.readHostClipboard = vi.fn(async () => ({
+      ok: true as const,
+      value: 'late host text',
+    }));
     const pending = controller.pasteHostClipboard();
+    expect(harness.deps.actions.readHostClipboard).toHaveBeenCalledOnce();
     controller.beginClipboardAction();
-    releaseRead('late host text');
     const result = await pending;
     expect(result).toBe(false);
     expect(harness.panel.surface.paste).not.toHaveBeenCalled();
+    expect(harness.deps.setNotice).not.toHaveBeenCalled();
+  });
+
+  it('does not arm a stale review if another copy supersedes the local read', async () => {
+    vi.mocked(harness.deps.bridge.read).mockResolvedValue('old line\nold command');
+    const pending = controller.pasteClipboard();
+    controller.beginClipboardAction();
+    expect(await pending).toBe(false);
+    expect(harness.deps.mutableState.pastePrompt).toBeNull();
+    expect(harness.deps.setNotice).not.toHaveBeenCalled();
+    expect(harness.panel.surface.paste).not.toHaveBeenCalled();
+  });
+
+  it('does not overwrite a newer local copy when the host read resolves', async () => {
+    harness.deps.actions.readHostClipboard = async () => ({ ok: true, value: 'old host text' });
+    const pending = controller.copyHostToQuest();
+    controller.beginClipboardAction();
+    await harness.deps.bridge.copy('new text');
+    expect(await pending).toBe(false);
+    expect(harness.deps.bridge.copy).toHaveBeenCalledExactlyOnceWith('new text');
+    expect(harness.deps.showToast).not.toHaveBeenCalled();
+  });
+
+  it('never writes a superseded Quest read to the host', async () => {
+    harness.deps.actions.writeHostClipboard = vi.fn(async () => ({ ok: true as const, value: 1 }));
+    const pending = controller.copyQuestToHost();
+    controller.beginClipboardAction();
+    expect(await pending).toBe(false);
+    expect(harness.deps.actions.writeHostClipboard).not.toHaveBeenCalled();
+    expect(harness.deps.showToast).not.toHaveBeenCalled();
+  });
+
+  it('suppresses a late write error when a newer action owns the feedback', async () => {
+    harness.deps.actions.writeHostClipboard = async () => {
+      controller.beginClipboardAction();
+      return { ok: false, code: 'timeout', message: 'Old failure' };
+    };
+    expect(await controller.copyQuestToHost()).toBe(false);
+    expect(harness.deps.setNotice).not.toHaveBeenCalled();
+    expect(harness.deps.cue).not.toHaveBeenCalled();
   });
 
   it('drops the armed paste for a pane when only that pane detaches', async () => {

@@ -51,7 +51,7 @@ export interface ClipboardController {
   pasteHostClipboard(paneId?: string, source?: THREE.Group | null): Promise<boolean>;
   copyHostToQuest(source?: THREE.Group | null): Promise<boolean>;
   copyQuestToHost(source?: THREE.Group | null): Promise<boolean>;
-  /** Bumps the generation (invalidating in-flight host reads) and drops any armed paste. */
+  /** Bumps the generation (invalidating in-flight reads) and drops any armed paste. */
   beginClipboardAction(): number;
   /** True while `generation` is still the live clipboard action counter value. */
   isCurrentClipboardGeneration(generation: number): boolean;
@@ -65,7 +65,7 @@ export interface ClipboardController {
 
 /**
  * Quest and host clipboard flows for the selected terminal, with the paste-review arming window
- * and the generation guard that supersedes slow host reads.
+ * and the generation guard that supersedes slow reads.
  */
 export const createClipboard = (deps: ClipboardDeps): ClipboardController => {
   let clipboardGeneration = 0;
@@ -115,7 +115,7 @@ export const createClipboard = (deps: ClipboardDeps): ClipboardController => {
     deps.setNotice(prompt);
     deps.cue('armed', source);
   };
-  /** Bumps the generation (invalidating in-flight host reads) and drops any armed paste. */
+  /** Bumps the generation (invalidating in-flight reads) and drops any armed paste. */
   const beginClipboardAction = (): number => {
     const generation = ++clipboardGeneration;
     clearArmedPaste();
@@ -126,7 +126,7 @@ export const createClipboard = (deps: ClipboardDeps): ClipboardController => {
     source: THREE.Group | null,
     read: () => Promise<PasteText>,
     pastedToast: string,
-    supersedable = false,
+    flavor: ArmedPaste['flavor'] = 'clipboard',
   ): Promise<boolean> => {
     const generation = ++clipboardGeneration;
     if (
@@ -135,7 +135,7 @@ export const createClipboard = (deps: ClipboardDeps): ClipboardController => {
       (paneId === undefined || paneId === deps.pictureUrlPasteToken)
     ) {
       const received = await read();
-      if (deps.disposed() || (supersedable && generation !== clipboardGeneration)) return false;
+      if (deps.disposed() || generation !== clipboardGeneration) return false;
       // URLs hold no whitespace, so a copied line break or indent is dropped.
       const text = typeof received === 'string' ? received.replace(/\s+/g, '') : '';
       if (!text) {
@@ -174,7 +174,7 @@ export const createClipboard = (deps: ClipboardDeps): ClipboardController => {
     // A confirming press pastes the reviewed text without reading the clipboard again.
     if (armedPaste) {
       const armed = armedPaste;
-      if (armed.paneId !== id || armed.flavor !== (supersedable ? 'host' : 'clipboard')) {
+      if (armed.paneId !== id || armed.flavor !== flavor) {
         clearArmedPaste();
       } else {
         const elapsed = Date.now() - armed.at;
@@ -208,9 +208,7 @@ export const createClipboard = (deps: ClipboardDeps): ClipboardController => {
       }
     }
     const received = await read();
-    if (deps.disposed()) return false;
-    // A slow host read loses to any clipboard action started while it was in flight.
-    if (supersedable && generation !== clipboardGeneration) return false;
+    if (deps.disposed() || generation !== clipboardGeneration) return false;
     if (
       deps.panels.get(id) !== panel ||
       deps.mutableState.selectedTerminalId !== id ||
@@ -244,7 +242,7 @@ export const createClipboard = (deps: ClipboardDeps): ClipboardController => {
     armPaste(
       id,
       summary,
-      supersedable ? 'host' : 'clipboard',
+      flavor,
       deps.availablePanes.find((pane) => pane.id === id)?.title ?? id,
       source,
     );
@@ -266,7 +264,7 @@ export const createClipboard = (deps: ClipboardDeps): ClipboardController => {
   ): Promise<boolean> => {
     if (hostPasteInFlight) return Promise.resolve(false);
     hostPasteInFlight = true;
-    return pasteFrom(paneId, source, readHostText, 'Pasted host clipboard.', true).finally(() => {
+    return pasteFrom(paneId, source, readHostText, 'Pasted host clipboard.', 'host').finally(() => {
       hostPasteInFlight = false;
     });
   };
@@ -275,7 +273,7 @@ export const createClipboard = (deps: ClipboardDeps): ClipboardController => {
   ): Promise<boolean> => {
     const generation = beginClipboardAction();
     const result = await readHostText();
-    if (deps.disposed()) return false;
+    if (deps.disposed() || generation !== clipboardGeneration) return false;
     if (typeof result !== 'string') {
       deps.setNotice(result.error);
       deps.cue('error', source);
@@ -294,7 +292,7 @@ export const createClipboard = (deps: ClipboardDeps): ClipboardController => {
     source: THREE.Group | null = deps.lastSelectSource(),
   ): Promise<boolean> => {
     // The read starts before any await so the browser still sees the user gesture.
-    beginClipboardAction();
+    const generation = beginClipboardAction();
     const pending = deps.bridge.read({ excludeHost: true, preferLocal: true });
     if (!deps.actions.writeHostClipboard) {
       deps.setNotice('Host clipboard is not available here.');
@@ -302,7 +300,7 @@ export const createClipboard = (deps: ClipboardDeps): ClipboardController => {
       return false;
     }
     const text = await pending;
-    if (deps.disposed()) return false;
+    if (deps.disposed() || generation !== clipboardGeneration) return false;
     if (!text) {
       deps.setNotice(
         'The Quest clipboard is empty or unavailable here. Copy text in the browser, or highlight terminal text, first.',
@@ -311,7 +309,7 @@ export const createClipboard = (deps: ClipboardDeps): ClipboardController => {
       return false;
     }
     const result = await deps.actions.writeHostClipboard(text);
-    if (deps.disposed()) return false;
+    if (deps.disposed() || generation !== clipboardGeneration) return result.ok;
     if (!result.ok) {
       deps.setNotice(result.message);
       deps.cue('error', source);
