@@ -51,4 +51,4 @@ Verified December 19, 2026 (America/Los_Angeles):
 
 The pristine release binaries are staged in this checkout's gitignored `.local/bin`: `streamer-candidate-0.100.3` and `mux-core-0.100.3`, plus the unversioned `streamer-candidate`/`mux-core` refreshed to 0.100.3 by rename, since no process ran from those names.
 
-The served LAN streamer remains on `streamer-candidate-0.100.1` (started December 18, 2026 at 7:19 AM PST) against the default daemon at 0.100.2. Rotation is owner-gated: it means respawning that pane with the same command and only the binary path changed, and rolling back is the reverse.
+At the owner's direction the served LAN streamer was rotated to `streamer-candidate-0.100.3` on December 19, 2026 at 8:51 PM PST, by respawning its pane with the same command and only the binary path changed. The default daemon stays at 0.100.2. Rolling back means respawning that pane on `streamer-candidate-0.100.1`.
