@@ -120,14 +120,14 @@ Every variable that the checks read. Host service flags and page settings are in
 
 Use an isolated daemon socket, streamer, and test panes. The prepared LAN preview uses the shared default daemon. Restrict live delivery verification to static frontend files and normal application startup. `make real-app-check` issues two harmless marker commands, so use isolated test panes. The targets that create panes, resize panes or report agent state refuse to run without `MUX_XR_PRIVATE_TEST=1`.
 
-Bring a private pair up from clean like this (first documented 2026-11-17; re-verified 2026-11-18 on core 0.83.0, 2026-12-02 on core 0.95.0, 2026-12-05 on core 0.96.0 and 2026-12-14 on core 0.100.0 and 0.100.1 with `make real-app-check`):
+Bring a private pair up from clean like this (first documented 2026-11-17; re-verified 2026-11-18 on core 0.83.0, 2026-12-02 on core 0.95.0, 2026-12-05 on core 0.96.0, 2026-12-14 on core 0.100.0 and 0.100.1 and 2026-12-19 on core 0.100.3 with `make real-app-check`):
 
 1. Inside a par-mux pane (`PAR_MUX_ENV` set), export `PAR_MUX_ALLOW_NESTED=1` first; the daemon start refuses to run nested without it. Always export `PAR_MUX_NO_APP_WRAPPER=1` as well: without it `start` hands off to `/Applications/Par-mux.app`, and the handoff can die between tool calls (confirmed still required at the 0.95.0 pin).
 2. `par-mux --socket /tmp/<scratch>.sock start --no-attach --state-dir <scratch>/state` starts the private daemon on its own socket. Pin the scratch state dir: the 0.83 daemon refused to start when another daemon already served the platform state file (kept as a precaution; not retested against the 0.95.0 daemon, since testing it would touch the shared default daemon). A `--no-attach` daemon exits once its tree has been empty for five seconds, so create the session (step 3) immediately after start or the daemon dies under the check.
 3. `par-mux --socket <scratch>.sock --cmd "new-session -d -s <name>"` must run before any `new-window`: a fresh daemon has no sessions, and `new-window` refuses with "no sessions exist" until one exists.
 4. Create the panes the check needs with `new-window` (two shell panes for `real-app-check`, whose marker commands need a shell to execute; `agent-roster-app-check` needs its panes running `claude` or `codex` processes so the daemon keeps the claims, per its table row).
 5. Start the streamer on a loopback port with an owned copy of `dist`: `.local/bin/streamer-candidate --host 127.0.0.1 --port 4241 --enable-http --web-root <scratch>/dist --mux-socket <scratch>.sock --allow-unauthenticated --read-write`. The default `MUX_XR_BASE_URL` of `http://127.0.0.1:4241` then needs no override. Since core 0.92.0 the streamer is read-only by default, so `--read-write` is required for the marker commands. `agent-roster-app-check` additionally takes `MUX_XR_MUX_SOCKET=<scratch>.sock`.
-6. Run the check with `MUX_XR_PRIVATE_TEST=1 make <target>`, then tear down: stop the streamer, `par-mux --socket <scratch>.sock stop`, and delete the scratch tree.
+6. Run the check with `MUX_XR_PRIVATE_TEST=1 make <target>`, then tear down: stop the streamer, `par-mux --socket <scratch>.sock stop`, and delete the scratch tree. Stop the streamer first and by process: one started as a pane of the private daemon kept running after that daemon's `stop` (0.100.3 daemon, 2026-12-19).
 
 ## Physical Quest checks
 
@@ -153,6 +153,6 @@ A capacity run takes about seven minutes:
 
 ## Evidence
 
-See [historical verification](verification.md), [core compatibility](core-0.100.1-review.md), and the [performance reports](performance/) for recorded results.
+See [historical verification](verification.md), [core compatibility](core-0.100.3-review.md), and the [performance reports](performance/) for recorded results.
 
 The observatory's editable high/low sources, deterministic generator, hashes and technical reports are in [assets-source/observatory](../assets-source/observatory) and [scripts/assets](../scripts/assets). The runtime GLB is 2,528,120 bytes with 22,712 triangles and ten draw calls. Creative owner approval and Quest checks remain explicit.
