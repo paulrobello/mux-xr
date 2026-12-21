@@ -6,6 +6,7 @@ import type { HandTheme } from './hand-colors';
 import { applyHandSurface, dimHandColor, handFlashIntensity } from './hand-colors';
 import type { HandContactProbe } from './hand-contact';
 import controllerPoses from './standard-hand-controller-poses.json';
+import { gloveCuff, gloveTexture } from './work-glove';
 
 const baseUpdateMatrixWorld = THREE.Object3D.prototype.updateMatrixWorld;
 
@@ -76,6 +77,8 @@ const POSE_CHAIN = STANDARD_HAND_JOINTS.slice(1).map((name) => {
 export interface StandardHandOptions
   extends Pick<WorkspaceColors, 'handColor' | 'armColor'>,
     CartoonHandOptions {
+  /** Yellow leather with rubber grip panels, fitted to the generic-hand meshes. */
+  variant?: 'standard' | 'yellow-gloves';
   assetUrls?: Record<HandSide, string>;
   loader?: GLTFLoader;
 }
@@ -286,6 +289,8 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
   const models: Partial<Record<HandSide, SideModel>> = {};
   let loaded = false;
   let disposed = false;
+  const gloves = options.variant === 'yellow-gloves';
+  let gloveMap: THREE.Texture | undefined;
   let customColor: THREE.ColorRepresentation | null = options.handColor || null;
   let customArmColor: THREE.ColorRepresentation | null = options.armColor || null;
   let theme: HandTheme | null = options.theme ?? null;
@@ -320,7 +325,7 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
   };
   const applyColor = (): void => {
     if (!loaded) {
-      fallback.setColor(customColor, customArmColor);
+      fallback.setColor(customColor ?? (gloves ? '#ffcb26' : null), customArmColor);
       return;
     }
     for (const [side, model] of Object.entries(models) as [HandSide, SideModel][]) {
@@ -339,7 +344,7 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
       setFlashBase(model.mesh.material as THREE.MeshStandardMaterial);
       const cap = model.root.getObjectByName(`standard-hand-wrist-cap-${side}`);
       if (cap instanceof THREE.Mesh) {
-        tint(cap.material, handColor);
+        tint(cap.material, gloves ? '#272c33' : handColor);
         if (defaults) {
           const capMaterial = cap.material as THREE.MeshStandardMaterial;
           capMaterial.roughness = defaults.roughness;
@@ -411,7 +416,9 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
       cap.position.copy(fit.position);
       cap.quaternion.copy(fit.quaternion);
       cap.scale.copy(fit.scale);
-      (bones.get('wrist') as THREE.Bone).add(cap);
+      const wrist = bones.get('wrist') as THREE.Bone;
+      wrist.add(cap);
+      if (gloves) wrist.add(gloveCuff(fit));
     }
     const probeVertices: number[] = [];
     const probes: HandContactProbe[] = [];
@@ -495,6 +502,16 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
         // parameters on every draw of either, so the wrist cap gets its own copy.
         const cap = ready.root.getObjectByName(`standard-hand-wrist-cap-${side}`);
         if (cap instanceof THREE.Mesh) cap.material = material.clone();
+        if (gloves) {
+          gloveMap ??= gloveTexture();
+          modelColors[side] = new THREE.Color(0xffffff);
+          modelDefaults[side] = { roughness: 0.84, metalness: 0, emissiveIntensity: 0.59 };
+          material.map = material.emissiveMap = gloveMap;
+          // Padding is visual only. Interaction probes still use the original skin.
+          material.displacementMap = gloveMap;
+          material.displacementBias = 0.0008;
+          material.displacementScale = 0.00075;
+        }
         models[side] = ready;
         fallback.root.add(ready.root);
       }
@@ -700,6 +717,7 @@ export function createStandardHand(options: StandardHandOptions = {}): StandardH
     dispose() {
       if (disposed) return;
       disposed = true;
+      gloveMap?.dispose();
       for (const model of Object.values(models)) disposeAsset(model.root);
       fallback.dispose();
     },

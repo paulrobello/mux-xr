@@ -72,6 +72,43 @@ describe('standard XR hand', () => {
     }
   });
 
+  it('fits the yellow work gloves over both controller and tracked poses without moving contacts', async () => {
+    const regular = createStandardHand({ loader: parsedLoader() });
+    const gloves = createStandardHand({ loader: parsedLoader(), variant: 'yellow-gloves' });
+    expect(await regular.assetReady).toBe(true);
+    expect(await gloves.assetReady).toBe(true);
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 1.65, 0);
+    const grip = new THREE.Group();
+    grip.position.set(0.2, 1.23, -0.39);
+    const map = (visibleSkin(gloves, 'right').material as THREE.MeshStandardMaterial).map;
+    expect(map).toBeInstanceOf(THREE.Texture);
+    if (!map) throw new Error('No glove surface');
+    const dispose = vi.spyOn(map, 'dispose');
+    for (const side of ['left', 'right'] as const) {
+      const mesh = visibleSkin(gloves, side);
+      expect((mesh.material as THREE.MeshStandardMaterial).map).toBe(map);
+      expect(regular.root.getObjectByName('work-glove-cuff')).toBeUndefined();
+      const cuff = mesh.skeleton.getBoneByName('wrist')?.getObjectByName('work-glove-cuff');
+      expect(cuff).toBeInstanceOf(THREE.Mesh);
+      const capture = neutral.hands.find((h) => h.side === side);
+      if (!capture) throw new Error('Missing neutral pose');
+      const source = poseSource(capture);
+      for (const hand of [regular, gloves]) hand.update(source, camera, side, 1 / 72);
+      expect(gloves.indexTip.distanceTo(regular.indexTip)).toBeLessThan(1e-6);
+      for (const hand of [regular, gloves])
+        hand.updateController(grip, camera, side, undefined, 1 / 72);
+      expect(gloves.contactProbes.length).toBeGreaterThan(0);
+      expect(gloves.contactProbes).toEqual(regular.contactProbes);
+      expect(cuff?.getWorldPosition(new THREE.Vector3()).distanceTo(grip.position)).toBeLessThan(
+        0.22,
+      );
+    }
+    regular.dispose();
+    gloves.dispose();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
   it('loads both sides with every WebXR joint as a bone', async () => {
     const hand = createStandardHand({ loader: parsedLoader() });
     expect(await hand.assetReady).toBe(true);

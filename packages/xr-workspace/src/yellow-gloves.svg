@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 470 470">
+  <title>Yellow work glove with grip pads and stitched leather panels</title>
+  <defs>
+    <pattern id="weave" width="3" height="3" patternUnits="userSpaceOnUse">
+      <path d="M0 3L3 0" stroke="#965407" stroke-width=".7" opacity=".35"/>
+      <path d="M0 1L1 0M2 3L3 2" stroke="#fff7bc" stroke-width=".65"/>
+    </pattern>
+    <pattern id="rubber" width="5" height="5" patternUnits="userSpaceOnUse">
+      <rect width="5" height="5" fill="#303943"/>
+      <circle cx="2.5" cy="2.5" r="1.35" fill="#596674"/>
+    </pattern>
+    <g id="pad" stroke-linejoin="round">
+      <rect x="-12" y="0" width="24" height="34" rx="9" fill="url(#rubber)" stroke="#b76c13" stroke-width="3"/>
+      <path d="M-7 8h14M-7 15h14M-7 22h14" stroke="#1a222b" stroke-width="3"/>
+    </g>
+    <g id="rib">
+      <rect x="-12" y="-12" width="24" height="24" rx="7" fill="#d9870d" stroke="#ac6011" stroke-width="2"/>
+      <path d="M-8-6h16M-8 0h16M-8 6h16" stroke="#ffdb40" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <path id="palm" d="M306 240Q290 198 291 162L307 140L373 157L365 184L341 191L333 223L340 249Z"/>
+    <path id="back" d="M55 250L109 233L163 275L144 333L105 355L53 332L41 294Z"/>
+  </defs>
+  <rect width="470" height="470" fill="#ffcb26"/>
+  <rect width="470" height="470" fill="url(#weave)"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <use href="#palm" fill="url(#rubber)" stroke="#bb7112" stroke-width="7"/>
+    <use href="#palm" fill="none" stroke="#ffe59b" stroke-width="1.6" stroke-dasharray="4 3"/>
+    <path d="M286 184L334 197L362 209" fill="none" stroke="#f4ae18" stroke-width="7"/>
+    <path d="M379 163L408 151Q424 152 424 172L370 207L352 233L343 217L350 192Z" fill="url(#rubber)" stroke="#ae671c" stroke-width="3"/>
+    <use href="#pad" transform="translate(390 35) rotate(20)"/>
+    <use href="#pad" transform="translate(333 15) rotate(4)"/>
+    <use href="#pad" transform="translate(241 61) rotate(-43)"/>
+    <use href="#pad" transform="translate(208 136) rotate(-68) scale(.78)"/>
+    <use href="#pad" transform="translate(459 171) rotate(85) scale(1.05)"/>
+    <path d="M378 77l-12 34M330 60l-3 45M269 91l20 22M238 146l17 7" fill="none" stroke="#654319" stroke-width="12" stroke-dasharray="4 3"/>
+    <use href="#back" fill="#ffb716" stroke="#c87b14" stroke-width="6"/>
+    <use href="#back" fill="url(#weave)" stroke="#fff0a0" stroke-width="1.8" stroke-dasharray="5 3"/>
+    <path d="M66 245L84 241L76 323L55 309Z" fill="#35404a"/>
+    <path d="M70 247L79 245L72 315L61 307Z" fill="#f8edb8"/>
+    <path d="M140 261L160 281L142 330L118 346" stroke="#4a3926" stroke-width="19" fill="none"/>
+    <g stroke="#ffe062" stroke-width="7">
+      <path d="M137 267l14 14M152 293l-6 14M141 319l-8 12M125 335l-9 7"/>
+    </g>
+    <use href="#rib" transform="translate(221 252) rotate(61)"/>
+    <use href="#rib" transform="translate(234 328) rotate(107)"/>
+    <use href="#rib" transform="translate(206 388) rotate(131)"/>
+    <use href="#rib" transform="translate(139 415) rotate(166) scale(.8)"/>
+    <path d="M182 275l49-28M181 309l68 22M162 353l43 36M128 383l13 44M126 204l46-26" stroke="#965909" stroke-width="1.6" stroke-dasharray="4 3" fill="none"/>
+  </g>
+</svg>
