@@ -2,6 +2,8 @@
 
 `@par/xr-workspace` is a private TypeScript package for apps that render with Three.js and WebXR. The app owns the renderer, session, reference space, frame loop, and input routing; the session, hit-test, anchor, room-scan and depth helpers below are optional. Mount the pieces you need in your Three.js scene.
 
+`createComfortVignette(scene)` shades the top, bottom and outer temple of each eye, keeping the inner edges clear. Call `update(deltaSeconds, moving)` each frame, including while stopped so it fades out. Games with their own motion curve can call `setOpacity(value)` directly with a value from 0 to 1. Use `reset()` to clear it immediately on pause or tracking loss and `dispose()` at teardown.
+
 For a sibling app, add `"@par/xr-workspace": "file:../mux-xr/packages/xr-workspace"` to its dependencies and run `bun install`. Adjust the path to match your checkout. Use the Three.js and troika-three-text versions the package declares as peer dependencies, so the app and the package share one copy of each (an app that configures troika, for example with `configureTextBuilder`, then reaches the package's labels too), and a bundler that reads TypeScript exports. Import from `@par/xr-workspace`. `updateScalableLabel` changes a label's text and does nothing when the text is unchanged.
 
 For yellow work gloves, pass `variant: 'yellow-gloves'` to `createStandardHand` with the included generic-hand meshes. The fitted cuffs and textured grip panels follow tracked joints or controller poses. Omit the variant for the original hand.

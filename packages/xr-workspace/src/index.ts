@@ -31,6 +31,7 @@ export {
   type HandTheme,
 } from './cartoon-hand';
 export { type ClockKind, type ClockWidgetOptions, createClockWidget } from './clock-widget';
+export { type ComfortVignette, createComfortVignette } from './comfort-vignette';
 export { controlIdOf, findControl, setControlId } from './control-ids';
 export {
   type CurvedSurfaceOptions,
