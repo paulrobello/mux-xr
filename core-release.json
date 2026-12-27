@@ -1,19 +1,19 @@
 {
-  "version": "0.100.4",
-  "commit": "4013dc051f17805b8c43aecd6551076ee9c5a8e9",
-  "releaseUrl": "https://github.com/paulrobello/par-term-emu-core-rust/releases/tag/v0.100.4",
+  "version": "0.104.0",
+  "commit": "40cde7f59fcb04dd309805da833fb7a61ac0a930",
+  "releaseUrl": "https://github.com/paulrobello/par-term-emu-core-rust/releases/tag/v0.104.0",
   "macosArm64": {
     "streamer": {
       "asset": "par-term-streamer-mux-macos-aarch64",
-      "sha256": "5436f4d74b8ae3de0beab81a654c83302e5f43d692b3ed747ebe3be7dbe28280"
+      "sha256": "41a6e24a1fe7c47924c54309c5c89ce69725c2e66f80dc783d5a21760362db70"
     },
     "muxArchive": {
-      "asset": "par-mux-v0.100.4-aarch64-apple-darwin.tar.gz",
-      "sha256": "4425c848ce53f554446c982d94e787f51fac106bdb379ec069ce68049e5a5a2f"
+      "asset": "par-mux-v0.104.0-aarch64-apple-darwin.tar.gz",
+      "sha256": "56593818b8be3a4ad40d9324504258e00a8f8a25871901bebcb4b5175bd8c1ef"
     }
   },
   "generatedProtocol": {
     "path": "web-terminal-frontend/lib/proto/terminal_pb.ts",
-    "sha256": "e9eeb0d58e96c4310b922ba858485b87503dde456ab59952e920c7b08581a643"
+    "sha256": "7d1ea02ae0d845538d0de80183ae1dab6e8158ae30819d26e246db5b42362257"
   }
 }

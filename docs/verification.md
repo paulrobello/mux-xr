@@ -1,6 +1,6 @@
 # Tested build evidence
 
-This report records successive software checks from November 1–12 and December 2, 5, 14, 19 and 20, 2026 (Pacific time), with sections in date order. Test counts, timings and device observations describe the dated builds, not the current checkout. See [Testing](TESTING.md) for current fixture setup and environment variables. The four-stream lifecycle diagnostics are in [Independent view/stream controls and four-stream diagnostics (2026-11-01)](#independent-viewstream-controls-and-four-stream-diagnostics-2026-11-01), and the latest real-streamer integration check is [Core 0.100.4 real-streamer integration (2026-12-20)](#core-01004-real-streamer-integration-2026-12-20). Paul confirmed the app works in headset XR. Each subsequent change still requires the relevant physical headset recheck.
+This report records successive software checks from November 1–12 and December 2, 5, 14, 19, 20 and 27, 2026 (Pacific time), with sections in date order. Test counts, timings and device observations describe the dated builds, not the current checkout. See [Testing](TESTING.md) for current fixture setup and environment variables. The four-stream lifecycle diagnostics are in [Independent view/stream controls and four-stream diagnostics (2026-11-01)](#independent-viewstream-controls-and-four-stream-diagnostics-2026-11-01), and the latest real-streamer integration check is [Core 0.100.4 real-streamer integration (2026-12-20)](#core-01004-real-streamer-integration-2026-12-20). Paul confirmed the app works in headset XR. Each subsequent change still requires the relevant physical headset recheck.
 
 ## Table of contents
 
@@ -59,6 +59,7 @@ This report records successive software checks from November 1–12 and December
 - [Core 0.100.1 real-streamer integration (2026-12-14)](#core-01001-real-streamer-integration-2026-12-14)
 - [Core 0.100.3 real-streamer integration (2026-12-19)](#core-01003-real-streamer-integration-2026-12-19)
 - [Core 0.100.4 real-streamer integration (2026-12-20)](#core-01004-real-streamer-integration-2026-12-20)
+- [Core 0.104.0 pin and integration (2026-12-27)](#core-01040-pin-and-integration-2026-12-27)
 
 ## Current verification gates
 
@@ -640,3 +641,13 @@ The stream changes were exercised with the frames decoded by the app's own proto
 
 One transient was observed on the private pair and not reproduced: for about 11 minutes the three shell panes held no live child process while the daemon and all streamers kept running, with the streamer pane logging `Session pane-1 broadcaster may be stalled (37s since last broadcast)` at the start of the window; `respawn-pane` restored the shells and nothing after repeated it, and re-running the pane-create `created` case against a live shell did not reproduce it. Recorded as an observation, not attributed to the release. Teardown left no daemon, streamer or listener behind.
 At the owner's standing direction the served LAN streamer was then rotated to `streamer-candidate-0.100.4` at 5:56 PM PST on December 20, 2026, by stopping the detached 0.100.3 streamer by pid (it had outlived an earlier daemon restart and was parented to launchd, so there was no pane to respawn) and starting 0.100.4 with the identical command and flags. Afterwards it answered static requests with 200 on loopback and on the LAN address, its `version.json` buildId matched `dist`, it logged `Version: 0.100.4`, and it negotiated TLS 1.3. The default daemon stays at 0.100.3.
+
+## Core 0.104.0 pin and integration (2026-12-27)
+
+The pin moved from 0.100.4 to 0.104.0 (releases 0.101.0 to 0.104.0) at `40cde7f5`. Artifact hashes, minisign signatures and codesign verification all passed before staging; the generated protobuf binding changed to `7d1ea02a…` with purely additive optional fields (`dropCellSupported`, `dropCol`, `dropRow`) and was re-vendored, and both cell-border files are byte-identical to the tag. Details and compatibility boundaries: [core 0.104.0 review](core-0.104.0-review.md).
+
+The surface now treats an `error` message with code `input_dropped` as non-fatal (upstream 0.104.0 sends it, at most one per second, and keeps the connection open when a pane's input queue passes 4 MiB): the text shows in the pane's error slot for 8 seconds while the stream and later input continue, and every other code still stops the stream. The non-fatal unit test fails against the pre-pin code and passes with it.
+
+`make real-app-check` passed twice — once against a private 0.104.0 daemon and streamer pair and once against a 0.104.0 streamer on a private 0.100.3 daemon (the mixed shape the LAN preview runs), both with marker commands seen and an explicit 100×30 resize observed and restored, no errors. The mid-flood join probe recorded 5 of 5 continuous joins (150,000 numbers each, joined 66–118 ms in) on the mixed pair and 5 of 5 on a 0.100.4 control pair, and the join storm recorded 180 of 180 attaches across two panes at p50 66 ms, p95 75 ms, max 119 ms, at a 1-minute host load of 14.7. An oversized-input probe did not reproduce a queue overflow over the mux bridge in three burst shapes; the per-message caps (64 KiB Input, 256 KiB Paste) and the default 1 MiB/s input rate limit rejected the excess first, which also surfaced that oversize messages are dropped silently upstream — filed as a mux-xr backlog card. `make checkall-ci` passed in the worktree (205 test files, 2566 passed + 1 skipped; bundle entry 750,159 B of the 770,000 B budget).
+
+At the owner's standing direction the LAN streamer rotates to `streamer-candidate-0.104.0` after merge; it was found down at the start of this session (the host rebooted after the December 20 rotation and the detached streamer did not return), so the rotation is a fresh start from the recorded launch arguments. The default daemon stays on 0.100.3.

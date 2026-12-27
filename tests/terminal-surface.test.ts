@@ -5,6 +5,7 @@ import {
   ClientMessageSchema,
   ConnectedSchema,
   CwdChangedSchema,
+  ErrorSchema,
   OutputSchema,
   ResizeSchema,
   ServerMessageSchema,
@@ -604,6 +605,98 @@ describe('terminal surface lifecycle', () => {
       ),
     );
     expect(surface.status).toBe('connected');
+    surface.dispose();
+    vi.useRealTimers();
+  });
+
+  it('keeps the stream open and shows an input_dropped error to the user', async () => {
+    vi.useFakeTimers();
+    const { createTerminalSurface } = await import('../src/terminal/surface');
+    const surface = createTerminalSurface('http://inputdrop.test/streams', pane('11'));
+    surface.connect();
+    const ws = MockSocket.instances[0];
+    ws.open();
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'connected', value: create(ConnectedSchema, { cols: 80, rows: 24 }) },
+        }),
+      ),
+    );
+    expect(surface.status).toBe('connected');
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: {
+            case: 'error',
+            value: create(ErrorSchema, {
+              code: 'input_dropped',
+              message: 'input dropped: queue full, retry later',
+            }),
+          },
+        }),
+      ),
+    );
+    expect(surface.status).toBe('connected');
+    expect(surface.error).toContain('input_dropped');
+    // Repeats within the notice window stay bounded, and the notice clears itself.
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: {
+            case: 'error',
+            value: create(ErrorSchema, {
+              code: 'input_dropped',
+              message: 'input dropped: queue full, retry later',
+            }),
+          },
+        }),
+      ),
+    );
+    expect(surface.error).toContain('input_dropped');
+    vi.advanceTimersByTime(9000);
+    expect(surface.error).toBeNull();
+    expect(surface.status).toBe('connected');
+    // Still connected: the same socket receives a later resize untouched.
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'resize', value: create(ResizeSchema, { cols: 100, rows: 30 }) },
+        }),
+      ),
+    );
+    expect(surface.cols).toBe(100);
+    expect(surface.status).toBe('connected');
+    surface.dispose();
+    vi.useRealTimers();
+  });
+
+  it('still stops the stream for error codes other than input_dropped', async () => {
+    vi.useFakeTimers();
+    const { createTerminalSurface } = await import('../src/terminal/surface');
+    const surface = createTerminalSurface('http://inputdrop.test/streams', pane('12'));
+    surface.connect();
+    const sock = MockSocket.instances[0];
+    sock.open();
+    sock.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'connected', value: create(ConnectedSchema, { cols: 80, rows: 24 }) },
+        }),
+      ),
+    );
+    sock.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: {
+            case: 'error',
+            value: create(ErrorSchema, { code: 'bad_session', message: 'unknown session' }),
+          },
+        }),
+      ),
+    );
+    expect(surface.status).toBe('error');
+    expect(surface.error).toContain('bad_session');
     surface.dispose();
     vi.useRealTimers();
   });

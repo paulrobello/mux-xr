@@ -399,11 +399,36 @@ export function createTerminalSurface(
     const current = socket;
     socket = null;
     current?.close();
+    clearInputDropNotice();
     setStatus(nextStatus);
   };
   const failProtocol = (message: string): void => {
     error = message.slice(0, 256);
     stopStream('error');
+  };
+  // `error` with code input_dropped keeps the connection (docs/STREAMING.md, Input Drops);
+  // hold the text in the bounded error slot briefly so the user sees why input went missing.
+  const INPUT_DROPPED_NOTICE_MS = 8000;
+  let inputDropNotice: ReturnType<typeof setTimeout> | null = null;
+  const clearInputDropNotice = (): void => {
+    if (inputDropNotice) {
+      clearTimeout(inputDropNotice);
+      inputDropNotice = null;
+    }
+  };
+  const showInputDropped = (message: string): void => {
+    if (error !== message) {
+      error = message;
+      notify();
+    }
+    clearInputDropNotice();
+    inputDropNotice = setTimeout(() => {
+      inputDropNotice = null;
+      if (error === message) {
+        error = null;
+        notify();
+      }
+    }, INPUT_DROPPED_NOTICE_MS);
   };
   const send = (message: Parameters<typeof encodeClientMessage>[0]): boolean => {
     if (!ready || readonly || !socket || socket.readyState !== WebSocket.OPEN) return false;
@@ -551,13 +576,16 @@ export function createTerminalSurface(
         setStatus('exited');
         ws.close();
         break;
-      case 'error':
-        failProtocol(
-          msg.message.value.code
-            ? `${msg.message.value.code}: ${msg.message.value.message}`
-            : msg.message.value.message,
-        );
+      case 'error': {
+        const value = msg.message.value;
+        const text = value.code ? `${value.code}: ${value.message}` : value.message;
+        if (value.code === 'input_dropped') {
+          showInputDropped(text);
+          break;
+        }
+        failProtocol(text);
         break;
+      }
       default:
         break;
     }
@@ -844,6 +872,7 @@ export function createTerminalSurface(
       ready = false;
       generation += 1;
       if (retry) clearTimeout(retry);
+      clearInputDropNotice();
       cancelPaint();
       const current = socket;
       socket = null;
