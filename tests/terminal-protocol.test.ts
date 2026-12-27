@@ -2,10 +2,13 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { deflate } from 'pako';
 import { describe, expect, it } from 'vitest';
 import {
+  chunkUtf8ByBytes,
   createInputMessage,
   createPasteMessage,
   decodeServerMessage,
   encodeClientMessage,
+  MAX_INPUT_PAYLOAD_BYTES,
+  MAX_PASTE_PAYLOAD_BYTES,
   sanitizePasteContent,
   terminalKeyLabel,
 } from '../src/terminal/protocol';
@@ -178,5 +181,33 @@ describe('pane endpoint', () => {
       'ws://127.0.0.1:9000/ws?session=pane-3',
     );
     expect(() => paneWebSocketURL('http://127.0.0.1:9000', 'pane-main')).toThrow('Invalid pane id');
+  });
+});
+
+describe('chunkUtf8ByBytes', () => {
+  it('keeps under-cap text and empty text as one chunk', () => {
+    expect(chunkUtf8ByBytes('hello', MAX_INPUT_PAYLOAD_BYTES)).toEqual(['hello']);
+    expect(chunkUtf8ByBytes('', MAX_PASTE_PAYLOAD_BYTES)).toEqual(['']);
+  });
+
+  it('cuts at the last line break inside the cap', () => {
+    const text = `${'a'.repeat(1000)}\n${'b'.repeat(2000)}`;
+    const chunks = chunkUtf8ByBytes(text, 1500);
+    // The remainder after the break (2000 b) still exceeds the cap, so it splits once more.
+    expect(chunks).toHaveLength(3);
+    expect(chunks[0]).toBe(`${'a'.repeat(1000)}\n`);
+    expect(chunks.slice(1).join('')).toBe('b'.repeat(2000));
+  });
+
+  it('never splits a surrogate pair and stays under the cap with astral characters', () => {
+    const encoder = new TextEncoder();
+    const text = '\u{1F600}'.repeat(100_000); // 4 bytes each, astral
+    const chunks = chunkUtf8ByBytes(text, 4096);
+    for (const chunk of chunks) {
+      expect(encoder.encode(chunk).length).toBeLessThanOrEqual(4096);
+      expect(chunk.length % 2).toBe(0);
+      expect(chunk.startsWith('\u{1F600}')).toBe(true);
+    }
+    expect(chunks.join('')).toBe(text);
   });
 });

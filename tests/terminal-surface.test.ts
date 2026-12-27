@@ -1,4 +1,5 @@
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
+import { inflate } from 'pako';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CellBorderUpdateSchema,
@@ -1038,5 +1039,75 @@ describe('cell border declaration', () => {
       'cellBorderSupport,cellBorderSupport',
     );
     surface.dispose();
+  });
+});
+
+describe('oversize payload chunking', () => {
+  // Client frames over 256 bytes ride zlib-compressed behind a 1-byte flag; undo both.
+  const decode = (data: ArrayBuffer) => {
+    const bytes = new Uint8Array(data);
+    return fromBinary(
+      ClientMessageSchema,
+      bytes[0] === 1 ? inflate(bytes.slice(1)) : bytes.slice(1),
+    );
+  };
+  const connectSurface = async () => {
+    vi.useFakeTimers();
+    const { createTerminalSurface } = await import('../src/terminal/surface');
+    const surface = createTerminalSurface('http://inputdrop.test/streams', pane('21'));
+    surface.connect();
+    const ws = MockSocket.instances[0];
+    ws.open();
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'connected', value: create(ConnectedSchema, { cols: 80, rows: 24 }) },
+        }),
+      ),
+    );
+    return { surface, ws };
+  };
+
+  it('sends an oversize paste as successive messages under the 256 KiB cap', async () => {
+    const { surface, ws } = await connectSurface();
+    const encoder = new TextEncoder();
+    const text = ('p'.repeat(4095) + '\n').repeat(96);
+    expect(encoder.encode(text).length).toBeGreaterThan(256 * 1024);
+    ws.sent.length = 0;
+    expect(surface.paste(text)).toBe(true);
+    const messages = ws.sent.map((data: ArrayBuffer) => decode(data).message);
+    expect(messages.every((m) => m.case === 'paste')).toBe(true);
+    const contents = messages.map((m) => (m.case === 'paste' ? m.value.content : ''));
+    for (const content of contents) {
+      expect(encoder.encode(content).length).toBeLessThanOrEqual(256 * 1024);
+    }
+    expect(contents.join('')).toBe(text);
+    surface.dispose();
+    vi.useRealTimers();
+  });
+
+  it('sends composed input over 64 KiB as successive messages under the 64 KiB cap', async () => {
+    const { surface, ws } = await connectSurface();
+    const encoder = new TextEncoder();
+    const text = 'x'.repeat(100_000);
+    expect(encoder.encode(text).length).toBeGreaterThan(64 * 1024);
+    ws.sent.length = 0;
+    expect(surface.sendText(text)).toBe(true);
+    const messages = ws.sent.map((data: ArrayBuffer) => decode(data).message);
+    expect(messages.every((m) => m.case === 'input')).toBe(true);
+    // Input.data rides the wire as bytes; the streamer cap counts these bytes.
+    const datas = messages.map((m) => (m.case === 'input' ? m.value.data : new Uint8Array()));
+    for (const data of datas) {
+      expect(data.length).toBeLessThanOrEqual(64 * 1024);
+    }
+    const merged = new Uint8Array(datas.reduce((n, d) => n + d.length, 0));
+    let offset = 0;
+    for (const part of datas) {
+      merged.set(part, offset);
+      offset += part.length;
+    }
+    expect(new TextDecoder().decode(merged)).toBe(text);
+    surface.dispose();
+    vi.useRealTimers();
   });
 });

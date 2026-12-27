@@ -22,6 +22,7 @@ import {
 import { createLinkStatsRecorder } from './link-stats';
 import { createTerminalPainter, type TerminalDamageHint } from './painter';
 import {
+  chunkUtf8ByBytes,
   createCellBorderSupportMessage,
   createFocusMessage,
   createInputMessage,
@@ -31,6 +32,8 @@ import {
   createResizeMessage,
   decodeServerMessage,
   encodeClientMessage,
+  MAX_INPUT_PAYLOAD_BYTES,
+  MAX_PASTE_PAYLOAD_BYTES,
   terminalKeyLabel,
 } from './protocol';
 
@@ -735,7 +738,13 @@ export function createTerminalSurface(
     get applicationCursor() {
       return terminal.modes?.applicationCursorKeysMode ?? appCursor;
     },
-    sendText: (text) => send(createInputMessage(text)),
+    sendText: (text) => {
+      let all = true;
+      for (const chunk of chunkUtf8ByBytes(text, MAX_INPUT_PAYLOAD_BYTES)) {
+        if (!send(createInputMessage(chunk))) all = false;
+      }
+      return all;
+    },
     sendKey: (key, modifiers) =>
       send(
         createInputMessage(
@@ -841,7 +850,13 @@ export function createTerminalSurface(
       paint();
       return true;
     },
-    paste: (text) => send(createPasteMessage(text)),
+    paste: (text) => {
+      let all = true;
+      for (const chunk of chunkUtf8ByBytes(text, MAX_PASTE_PAYLOAD_BYTES)) {
+        if (!send(createPasteMessage(chunk))) all = false;
+      }
+      return all;
+    },
     focus: (focused, moveDomFocus = true) => {
       if (focused) acknowledgeBell();
       if (moveDomFocus) {

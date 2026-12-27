@@ -135,6 +135,54 @@ export function createPasteMessage(content: string): ClientMessage {
   });
 }
 
+/**
+ * The streamer silently drops one Input over 64 KiB or one Paste over 256 KiB (UTF-8
+ * bytes; the client gets no error), so outbound text splits into messages under the caps.
+ */
+export const MAX_INPUT_PAYLOAD_BYTES = 64 * 1024;
+export const MAX_PASTE_PAYLOAD_BYTES = 256 * 1024;
+
+/** UTF-8 byte length of one code point, from its value. */
+function codePointUtf8Bytes(code: number): number {
+  if (code <= 0x7f) return 1;
+  if (code <= 0x7ff) return 2;
+  if (code <= 0xffff) return 3;
+  return 4;
+}
+
+/**
+ * Split text into chunks whose UTF-8 encoding stays under `cap` bytes, cutting at the
+ * last line break in the chunk when there is one and never inside a code point. Empty
+ * text yields one empty chunk, so a caller still sends a single message.
+ */
+export function chunkUtf8ByBytes(text: string, cap: number): string[] {
+  if (cap < 4) throw new RangeError(`chunk cap must fit one code point, got ${cap}`);
+  if (text.length === 0) return [''];
+  const chunks: string[] = [];
+  let chunkStart = 0;
+  let lastBreakEnd = -1;
+  let bytes = 0;
+  let index = 0;
+  while (index < text.length) {
+    const code = text.codePointAt(index) ?? 0;
+    const width = codePointUtf8Bytes(code);
+    if (bytes + width > cap) {
+      const cut = lastBreakEnd > chunkStart ? lastBreakEnd : index;
+      chunks.push(text.slice(chunkStart, cut));
+      chunkStart = cut;
+      lastBreakEnd = -1;
+      bytes = 0;
+      continue;
+    }
+    bytes += width;
+    const step = code > 0xffff ? 2 : 1;
+    if (code === 10) lastBreakEnd = index + step;
+    index += step;
+  }
+  chunks.push(text.slice(chunkStart));
+  return chunks;
+}
+
 /** A request to resize the remote grid, in cells. The server's confirmed size is authoritative. */
 export function createResizeMessage(cols: number, rows: number): ClientMessage {
   return create(ClientMessageSchema, {
