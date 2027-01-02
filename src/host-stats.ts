@@ -13,16 +13,10 @@ export interface HostStatsSnapshot {
 }
 
 export type HostStatsFailure =
-  | 'no-secret'
-  | 'disabled'
-  | 'auth'
-  | 'rate-limited'
-  | 'unavailable'
-  | 'timeout';
+  'no-secret' | 'disabled' | 'auth' | 'rate-limited' | 'unavailable' | 'timeout';
 
 export type HostStatsResult =
-  | { ok: true; value: HostStatsSnapshot }
-  | { ok: false; code: HostStatsFailure };
+  { ok: true; value: HostStatsSnapshot } | { ok: false; code: HostStatsFailure };
 
 export type HostStatsSource = () => Promise<HostStatsResult>;
 

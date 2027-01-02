@@ -23,8 +23,7 @@ export type PictureProxyFailure =
   | 'unavailable';
 
 export type PictureProxyResult =
-  | { ok: true; blob: Blob }
-  | { ok: false; code: PictureProxyFailure };
+  { ok: true; blob: Blob } | { ok: false; code: PictureProxyFailure };
 
 export type PictureProxyFetcher = (url: string) => Promise<PictureProxyResult>;
 

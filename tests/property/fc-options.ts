@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 /**
  * Shared fast-check options for the property tests. One seed per run of the suite: `FC_SEED`

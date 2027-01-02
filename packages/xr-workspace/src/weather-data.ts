@@ -30,21 +30,13 @@ export interface WeatherReport {
 }
 
 export type WeatherStatus =
-  | { state: 'ok'; report: WeatherReport }
-  | { state: 'unknown-zip' }
-  | { state: 'unavailable' };
+  { state: 'ok'; report: WeatherReport } | { state: 'unknown-zip' } | { state: 'unavailable' };
 
 export type WeatherFailure =
-  | 'no-secret'
-  | 'disabled'
-  | 'auth'
-  | 'rate-limited'
-  | 'unavailable'
-  | 'timeout';
+  'no-secret' | 'disabled' | 'auth' | 'rate-limited' | 'unavailable' | 'timeout';
 
 export type WeatherResult =
-  | { ok: true; status: WeatherStatus }
-  | { ok: false; code: WeatherFailure };
+  { ok: true; status: WeatherStatus } | { ok: false; code: WeatherFailure };
 
 export type WeatherFetcher = (zip: string) => Promise<WeatherResult>;
 

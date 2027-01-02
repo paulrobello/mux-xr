@@ -37,16 +37,10 @@ export type RepoStatusReport =
   | { state: 'unavailable' };
 
 export type RepoStatusFailure =
-  | 'no-secret'
-  | 'disabled'
-  | 'auth'
-  | 'rate-limited'
-  | 'unavailable'
-  | 'timeout';
+  'no-secret' | 'disabled' | 'auth' | 'rate-limited' | 'unavailable' | 'timeout';
 
 export type RepoStatusResult =
-  | { ok: true; report: RepoStatusReport }
-  | { ok: false; code: RepoStatusFailure };
+  { ok: true; report: RepoStatusReport } | { ok: false; code: RepoStatusFailure };
 
 /** `host` is the OSC 7 hostname, null when the shell sent none. */
 export type RepoStatusFetcher = (cwd: string, host: string | null) => Promise<RepoStatusResult>;

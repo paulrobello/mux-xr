@@ -14,12 +14,7 @@ import {
  * `pane_create_failed` after `new-window` already ran (for example a `list-panes` timeout).
  */
 export type PaneCreateRefusal =
-  | 'disabled'
-  | 'read_only'
-  | 'no_daemon'
-  | 'failed'
-  | 'unreachable'
-  | 'error';
+  'disabled' | 'read_only' | 'no_daemon' | 'failed' | 'unreachable' | 'error';
 
 export type PaneCreateOutcome =
   | {

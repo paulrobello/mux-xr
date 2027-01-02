@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { BACKGROUND_MODES } from '../../src/contracts';
 import { validPose } from '../../src/pose-validation';

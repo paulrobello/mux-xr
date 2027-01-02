@@ -1,5 +1,5 @@
 import { create, toBinary } from '@bufbuild/protobuf';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { deflate } from 'pako';
 import { describe, expect, it } from 'vitest';
 import { decodeServerMessage } from '../../src/terminal/protocol';

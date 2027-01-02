@@ -27,9 +27,7 @@ export function getKeyHelp(key: string): string | undefined {
 
 type ActionType = PanelAction['type'];
 type HelpEntry<K extends ActionType> =
-  | string
-  | null
-  | ((action: Extract<PanelAction, { type: K }>) => string | null);
+  string | null | ((action: Extract<PanelAction, { type: K }>) => string | null);
 
 /**
  * Hover help per action. A string is the help text, a function derives it from the payload, and

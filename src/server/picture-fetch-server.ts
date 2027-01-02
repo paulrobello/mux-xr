@@ -38,11 +38,7 @@ export type PictureFetchErrorCode =
   | 'failed';
 
 export type PictureContentType =
-  | 'image/png'
-  | 'image/jpeg'
-  | 'image/gif'
-  | 'image/webp'
-  | 'image/heif';
+  'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp' | 'image/heif';
 
 const CONTROL_CHARS = /\p{Cc}/u;
 
@@ -443,8 +439,7 @@ export const pictureFetchMac = (key: Buffer, nonce: string, url: string): Buffer
   pairedHmac(key, PICTURE_FETCH_PROTOCOL, nonce, url);
 
 export type PictureFetchEvent =
-  | { kind: 'transfer'; bytes: number }
-  | { kind: 'refused'; code: PictureFetchErrorCode };
+  { kind: 'transfer'; bytes: number } | { kind: 'refused'; code: PictureFetchErrorCode };
 
 export interface PictureFetchRouteOptions extends PictureFetchDeps {
   allowedOrigins: string[];

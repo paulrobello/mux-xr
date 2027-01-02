@@ -3,14 +3,7 @@ import { createHaptics } from '@par/xr-workspace';
 // Short synthesized UI cues plus matching controller pulses. Sounds are WebAudio envelopes, never
 // files, so the module stays silent (and harmless) wherever AudioContext is missing.
 export type UICue =
-  | 'select'
-  | 'grab'
-  | 'release'
-  | 'tick'
-  | 'lock'
-  | 'armed'
-  | 'error'
-  | 'recenter';
+  'select' | 'grab' | 'release' | 'tick' | 'lock' | 'armed' | 'error' | 'recenter';
 
 export interface UIFeedback {
   /** Play a cue, pulsing `gamepad` when one is given. Hands pass none and get sound only. */

@@ -26,12 +26,7 @@ const FAILURE_WINDOW_MS = 60_000;
 
 export type ClipboardOperation = 'read' | 'write';
 export type ClipboardErrorCode =
-  | 'disabled'
-  | 'auth'
-  | 'too_large'
-  | 'invalid_text'
-  | 'host_failed'
-  | 'protocol';
+  'disabled' | 'auth' | 'too_large' | 'invalid_text' | 'host_failed' | 'protocol';
 
 export class ClipboardHostError extends Error {
   constructor(readonly code: 'too_large' | 'invalid_text' | 'host_failed') {

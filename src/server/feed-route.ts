@@ -25,12 +25,7 @@ export const FEED_REQUEST_LIMIT = 20;
 const CONTROL_CHARS = /\p{Cc}/u;
 
 export type FeedErrorCode =
-  | 'disabled'
-  | 'not_configured'
-  | 'auth'
-  | 'rate_limited'
-  | 'protocol'
-  | 'upstream';
+  'disabled' | 'not_configured' | 'auth' | 'rate_limited' | 'protocol' | 'upstream';
 
 /** Thrown by a feed loader to answer `not_configured` or `upstream` instead of a payload. */
 export class FeedError extends Error {

@@ -23,8 +23,7 @@ export type HostClipboardFailure =
   | 'timeout';
 
 export type HostClipboardResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; code: HostClipboardFailure; message: string };
+  { ok: true; value: T } | { ok: false; code: HostClipboardFailure; message: string };
 
 export interface HostClipboardClient {
   read(): Promise<HostClipboardResult<string>>;

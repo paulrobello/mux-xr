@@ -25,14 +25,7 @@ const REQUEST_WINDOW_MS = 60_000;
 const MAX_PENDING = 2;
 
 export type PictureDepthErrorCode =
-  | 'disabled'
-  | 'auth'
-  | 'rate_limited'
-  | 'busy'
-  | 'protocol'
-  | 'too_large'
-  | 'not_image'
-  | 'failed';
+  'disabled' | 'auth' | 'rate_limited' | 'busy' | 'protocol' | 'too_large' | 'not_image' | 'failed';
 
 /** The proof binds the nonce to the exact bytes, so it cannot be replayed for another upload. */
 export const pictureDepthMac = (key: Buffer, nonce: string, size: number, sha256: string): Buffer =>
@@ -45,8 +38,7 @@ export const isWebp = (bytes: Uint8Array): boolean =>
   String.fromCharCode(...bytes.subarray(8, 12)) === 'WEBP';
 
 export type PictureDepthEvent =
-  | { kind: 'depth'; bytes: number; ms: number }
-  | { kind: 'refused'; code: PictureDepthErrorCode };
+  { kind: 'depth'; bytes: number; ms: number } | { kind: 'refused'; code: PictureDepthErrorCode };
 
 export interface PictureDepthRouteOptions {
   allowedOrigins: string[];

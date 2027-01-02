@@ -42,13 +42,7 @@ export interface PaneDescriptor {
 
 /** Connection state of one terminal stream. `paused` is a user disconnect and `exited` a finished held pane. */
 export type TerminalStatus =
-  | 'connecting'
-  | 'connected'
-  | 'disconnected'
-  | 'paused'
-  | 'error'
-  | 'exited'
-  | 'closed';
+  'connecting' | 'connected' | 'disconnected' | 'paused' | 'error' | 'exited' | 'closed';
 
 /** Saved global color preference. `comfort` is the default. */
 export type TerminalColorMode = 'comfort' | 'original' | 'monochrome';
