@@ -36,6 +36,7 @@ import {
   MAX_PASTE_PAYLOAD_BYTES,
   terminalKeyLabel,
 } from './protocol';
+import { createTerminalImageStore } from './terminal-images';
 
 type SocketLike = WebSocket;
 const INITIAL_RETRY_MS = 500;
@@ -183,6 +184,7 @@ export function createTerminalSurface(
   let mouseTrackingDisabled = false;
   let serverMouseMode: TerminalMouseTrackingMode | null = null;
   let serverMouseModeKnown = false;
+  let alternateScreen = false;
   let selectionAnchor: TerminalCellPosition | null = null;
   let selectionMarker: { line: number; dispose(): void } | undefined;
   let selectionBufferType: string | undefined;
@@ -278,6 +280,12 @@ export function createTerminalSurface(
     if (parsingContext === context) parsingContext = null;
   };
   const borders = createCellBorderState();
+  const images = createTerminalImageStore({
+    onReady: () => {
+      painter.invalidate();
+      queuePaint();
+    },
+  });
   const painter = createTerminalPainter(canvas, terminal, {
     audit: (globalThis as { __muxXRDamageAudit?: boolean }).__muxXRDamageAudit === true,
     borders: () =>
@@ -287,6 +295,10 @@ export function createTerminalSurface(
             get: (row, col) => borders.get(row, col, terminal.buffer.active.type === 'alternate'),
             color: resolveBorderColor,
           },
+    images: () => {
+      const layer = images.drawable(alternateScreen);
+      return layer.length === 0 ? null : layer;
+    },
   });
   const paint = (emit = true): void => {
     if (renderQuality === 'hidden') return;
@@ -480,6 +492,13 @@ export function createTerminalSurface(
         const current = (): boolean => token === generation;
         if (connected.initialScreen?.length) writeTerminal(connected.initialScreen, token, false);
         else queuePaint(current);
+        // Late-joiner replay: the connected snapshot carries the images already
+        // on screen; it replaces whatever a previous connection had placed.
+        images.beginReplace();
+        for (const frame of connected.graphics)
+          if (frame.paneId === undefined || samePaneId(String(frame.paneId), pane.id))
+            if (frame.pane === undefined || samePaneId(frame.pane, pane.id))
+              images.accept(frame, alternateScreen);
         setStatus('connected');
         // Capability report, not input: a read-only viewer still declares,
         // and core 0.95 answers a post-connect declaration with a snapshot.
@@ -524,6 +543,10 @@ export function createTerminalSurface(
         break;
       case 'modeChanged': {
         if (msg.message.value.mode === 'application_cursor') appCursor = msg.message.value.enabled;
+        if (msg.message.value.mode === 'alternate_screen') {
+          alternateScreen = msg.message.value.enabled;
+          queuePaint();
+        }
         const exactMouseMode = SERVER_MOUSE_MODES[msg.message.value.mode];
         if (exactMouseMode) {
           serverMouseModeKnown = true;
@@ -593,6 +616,21 @@ export function createTerminalSurface(
         failProtocol(text);
         break;
       }
+      case 'inlineImage': {
+        const frame = msg.message.value;
+        if (frame.paneId !== undefined && !samePaneId(String(frame.paneId), pane.id)) break;
+        if (frame.pane !== undefined && !samePaneId(frame.pane, pane.id)) break;
+        images.accept(frame, alternateScreen);
+        break;
+      }
+      case 'refresh':
+        // A refresh reply is the boundary: the inline_image frames that follow
+        // replace the previous set wholesale (upstream 0.105.0).
+        images.beginReplace();
+        break;
+      case 'screenCleared':
+        images.clearScreen(msg.message.value.alternate);
+        break;
       default:
         break;
     }
@@ -713,6 +751,9 @@ export function createTerminalSurface(
       return bellPending;
     },
     acknowledgeBell,
+    get imageCount() {
+      return images.count;
+    },
     get canResizeGrid() {
       return ready && socket?.readyState === WebSocket.OPEN && !readonly && !disposed;
     },
@@ -897,6 +938,7 @@ export function createTerminalSurface(
       socket = null;
       current?.close();
       terminal.dispose();
+      images.dispose();
       writeContexts.length = 0;
       parsingContext = null;
       bellPending = false;

@@ -69,6 +69,7 @@ function fixture(
     fillRect: vi.fn(() => calls.push('fill')),
     fillText: vi.fn(() => calls.push('text')),
     strokeRect: vi.fn(() => calls.push('stroke')),
+    drawImage: vi.fn(() => calls.push('image')),
     calls,
   } as unknown as Record<string, unknown>;
   const canvas = document.createElement('canvas');
@@ -447,5 +448,80 @@ describe('terminal painter damage hints', () => {
     painter.paint(4, 6, 'comfort');
     expect(painter.damageStats.auditMisses).toBe(1);
     expect(Array.from(painter.dirtyRows)).toEqual([1, 0, 1, 0, 0, 0]);
+  });
+});
+
+describe('inline image compositing', () => {
+  const image = (
+    overrides: Partial<{
+      id: string;
+      col: number;
+      row: number;
+      cols?: number;
+      rows?: number;
+      width: number;
+      height: number;
+      alternate: boolean;
+    }> = {},
+  ) => ({
+    id: '7',
+    col: 1,
+    row: 1,
+    cols: undefined,
+    rows: undefined,
+    width: 30,
+    height: 18,
+    alternate: false,
+    source: { tag: 'src' } as unknown as CanvasImageSource,
+    ...overrides,
+  });
+
+  it('draws cell-sized and native-sized images at their cell position', () => {
+    const { canvas, terminal, context, lines } = fixture();
+    const painter = createTerminalPainter(canvas, terminal as never, {
+      images: () => [image({ cols: 2, rows: 2 })],
+    });
+    painter.paint(4, 3, 'comfort');
+    expect(context.drawImage).toHaveBeenCalledWith(image().source, 11, 21, 22, 42);
+    expect(Array.from(painter.dirtyRows)).toEqual([1, 1, 1]);
+    painter.invalidate();
+    painter.paint(4, 3, 'comfort');
+    expect(context.drawImage).toHaveBeenCalledTimes(2);
+
+    const native = createTerminalPainter(canvas, terminal as never, {
+      images: () => [image()],
+    });
+    native.paint(4, 3, 'comfort');
+    expect(context.drawImage).toHaveBeenLastCalledWith(image().source, 11, 21, 30, 18);
+    void lines;
+  });
+
+  it('skips the layer when nothing changed and no rows drew', () => {
+    const { canvas, terminal, context } = fixture();
+    const painter = createTerminalPainter(canvas, terminal as never, {
+      images: () => [image()],
+    });
+    painter.paint(4, 3, 'comfort');
+    const callsAfterFirst = (context.drawImage as ReturnType<typeof vi.fn>).mock.calls.length;
+    painter.paint(4, 3, 'comfort');
+    expect((context.drawImage as ReturnType<typeof vi.fn>).mock.calls.length).toBe(callsAfterFirst);
+    expect(painter.paint(4, 3, 'comfort')).toBe(false);
+  });
+
+  it('re-composites after a row redraw and marks the image rows dirty', () => {
+    const { canvas, terminal, context } = fixture();
+    const painter = createTerminalPainter(canvas, terminal as never, {
+      images: () => [image({ row: 2, rows: 2 })],
+    });
+    painter.paint(4, 3, 'comfort');
+    const baseline = (context.drawImage as ReturnType<typeof vi.fn>).mock.calls.length;
+    painter.invalidateRows([0]);
+    const changed = painter.paint(4, 3, 'comfort');
+    expect(changed).toBe(true);
+    expect((context.drawImage as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(
+      baseline,
+    );
+    expect(painter.dirtyRows[2]).toBe(1);
+    expect(painter.dirtyRows[0]).toBe(1);
   });
 });

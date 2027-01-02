@@ -184,6 +184,8 @@ export interface TerminalDiagnostics {
   readonly bellPending?: boolean;
   /** Clears `bellPending`. The demo no-ops it. */
   acknowledgeBell?(): void;
+  /** Inline images currently placed on the pane (0.105.0 stream format). Absent on the demo. */
+  readonly imageCount?: number;
 }
 
 /** Every selectable scene background, in picker order. */

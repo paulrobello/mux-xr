@@ -1,5 +1,6 @@
 import type { IBufferCell, IBufferLine, Terminal } from '@xterm/xterm';
 import type { TerminalColorMode, TerminalDamageStats } from '../contracts';
+import type { TerminalImage } from './terminal-images';
 import { type BorderSet, borderGeometry, layerRects } from './vendor/cell-border-geometry';
 
 /** The border state a paint reads, when the stream carries cell borders. */
@@ -42,6 +43,8 @@ export interface TerminalPainterOptions {
   redrawBudgetMs?: number;
   /** The border state to draw; a null return (or absence) skips every border pass. */
   borders?: () => TerminalPainterBorders | null;
+  /** Inline images to composite; a null return (or absence) skips the image pass. */
+  images?: () => readonly TerminalImage[] | null;
 }
 
 export interface TerminalPainter {
@@ -95,6 +98,7 @@ export function createTerminalPainter(
   let previousViewportY = 0;
   let previousBaseY = 0;
   let previousBufferType: string | undefined;
+  let previousImageSignature = '';
   // Damage tracking stays off until a valid hint arrives, so sources without
   // hints (demo content, older streamers) keep scanning every row.
   let tracking = false;
@@ -180,6 +184,13 @@ export function createTerminalPainter(
 
   const setFillStyle = (ctx: PainterContext, value: string): void => {
     if (ctx.fillStyle !== value) ctx.fillStyle = value;
+  };
+
+  const imageSignatureOf = (layer: readonly TerminalImage[]): string => {
+    let out = '';
+    for (const image of layer)
+      out += `${image.id}:${image.col},${image.row},${image.cols ?? -1},${image.rows ?? -1},${image.width}x${image.height}|`;
+    return out;
   };
 
   const readCell = (cell: IBufferCell | undefined, index: number): boolean => {
@@ -543,6 +554,31 @@ export function createTerminalPainter(
           changed = true;
         }
       }
+      const imageLayer = options.images?.() ?? null;
+      const imageSignature = imageLayer === null ? '' : imageSignatureOf(imageLayer);
+      if (imageLayer !== null && imageLayer.length > 0) {
+        // Row redraws erase image pixels under them, so freshly drawn rows need
+        // the layer re-composited; a new or moved image needs it regardless. The
+        // cursor outline draws after this so it stays visible over an image.
+        if (changed || imageSignature !== previousImageSignature) {
+          for (const image of imageLayer) {
+            const width = image.cols !== undefined ? image.cols * CELL_WIDTH : image.width;
+            const height = image.rows !== undefined ? image.rows * LINE_HEIGHT : image.height;
+            ctx.drawImage(
+              image.source,
+              image.col * CELL_WIDTH,
+              image.row * LINE_HEIGHT,
+              width,
+              height,
+            );
+            const firstRow = Math.max(0, Math.floor(image.row));
+            const lastRow = Math.min(rows - 1, Math.ceil(image.row + height / LINE_HEIGHT) - 1);
+            for (let row = firstRow; row <= lastRow; row += 1) dirtyRows[row] = 1;
+          }
+          if (imageSignature !== previousImageSignature) changed = true;
+        }
+      }
+      previousImageSignature = imageSignature;
       if (cursorRow >= 0 && cursorRow < rows && (dirtyRows[cursorRow] !== 0 || full)) {
         ctx.strokeRect(
           active.cursorX * CELL_WIDTH + 0.5,

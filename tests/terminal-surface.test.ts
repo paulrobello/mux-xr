@@ -1,14 +1,18 @@
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf';
 import { inflate } from 'pako';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { injectInlineImageDecoder } from '../src/terminal/terminal-images';
 import {
   CellBorderUpdateSchema,
   ClientMessageSchema,
   ConnectedSchema,
   CwdChangedSchema,
   ErrorSchema,
+  InlineImageSchema,
   OutputSchema,
+  RefreshSchema,
   ResizeSchema,
+  ScreenClearedSchema,
   ServerMessageSchema,
   ShutdownSchema,
 } from '../src/terminal/vendor/terminal_pb';
@@ -197,6 +201,7 @@ beforeEach(() => {
               set fillStyle(value: string) {
                 paintStyles.push(value);
               },
+              drawImage: vi.fn(),
               set strokeStyle(_value: string) {},
               set font(_value: string) {},
               set textBaseline(_value: string) {},
@@ -699,6 +704,192 @@ describe('terminal surface lifecycle', () => {
     );
     expect(surface.status).toBe('error');
     expect(surface.error).toContain('bad_session');
+    surface.dispose();
+    vi.useRealTimers();
+  });
+
+  it('places connected graphics replay and filters frames by pane attribution', async () => {
+    injectInlineImageDecoder(
+      async (f) => ({ tag: `src-${f.imageId}` }) as unknown as CanvasImageSource,
+    );
+    const { createTerminalSurface } = await import('../src/terminal/surface');
+    const surface = createTerminalSurface('http://images.test/streams', pane('11'));
+    surface.connect();
+    const ws = MockSocket.instances[0];
+    ws.open();
+    const imageFrame = (imageId: bigint, paneId: number | undefined) =>
+      create(InlineImageSchema, {
+        imageId,
+        format: 'png',
+        width: 4,
+        height: 4,
+        data: new Uint8Array([1, 2, 3, 4]),
+        col: 0,
+        row: 0,
+        paneId,
+      });
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: {
+            case: 'connected',
+            value: create(ConnectedSchema, {
+              cols: 80,
+              rows: 24,
+              graphics: [imageFrame(1n, 11), imageFrame(2n, 99)],
+            }),
+          },
+        }),
+      ),
+    );
+    expect(surface.status).toBe('connected');
+    await vi.waitFor(() => expect(surface.imageCount).toBe(1));
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'inlineImage', value: imageFrame(3n, 11) },
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(surface.imageCount).toBe(2));
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'inlineImage', value: imageFrame(4n, 99) },
+        }),
+      ),
+    );
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: {
+            case: 'inlineImage',
+            value: create(InlineImageSchema, {
+              imageId: 5n,
+              format: 'png',
+              width: 4,
+              height: 4,
+              data: new Uint8Array([1]),
+              col: 0,
+              row: 0,
+              pane: 'pane-11',
+            }),
+          },
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(surface.imageCount).toBe(3));
+    surface.dispose();
+    vi.useRealTimers();
+  });
+
+  it('replaces images on a refresh reply and clears them on a screen clear', async () => {
+    injectInlineImageDecoder(async () => ({ tag: 'src' }) as unknown as CanvasImageSource);
+    const { createTerminalSurface } = await import('../src/terminal/surface');
+    const surface = createTerminalSurface('http://images.test/streams', pane('12'));
+    surface.connect();
+    const ws = MockSocket.instances[0];
+    ws.open();
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'connected', value: create(ConnectedSchema, { cols: 80, rows: 24 }) },
+        }),
+      ),
+    );
+    const imageFrame = (imageId: bigint) =>
+      create(InlineImageSchema, {
+        imageId,
+        format: 'png',
+        width: 4,
+        height: 4,
+        data: new Uint8Array([1, 2, 3, 4]),
+        col: 0,
+        row: 0,
+      });
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'inlineImage', value: imageFrame(1n) },
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(surface.imageCount).toBe(1));
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: {
+            case: 'refresh',
+            value: create(RefreshSchema, { cols: 80, rows: 24, screenContent: new Uint8Array(0) }),
+          },
+        }),
+      ),
+    );
+    expect(surface.imageCount).toBe(0);
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'inlineImage', value: imageFrame(9n) },
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(surface.imageCount).toBe(1));
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: {
+            case: 'screenCleared',
+            value: create(ScreenClearedSchema, {
+              includeScrollback: false,
+              linesDropped: 0n,
+              screenTopRow: 0n,
+              alternate: false,
+            }),
+          },
+        }),
+      ),
+    );
+    expect(surface.imageCount).toBe(0);
+    surface.dispose();
+    vi.useRealTimers();
+  });
+
+  it('drops undecodable images and keeps the stream open', async () => {
+    injectInlineImageDecoder(async () => {
+      throw new Error('bad image');
+    });
+    const { createTerminalSurface } = await import('../src/terminal/surface');
+    const surface = createTerminalSurface('http://images.test/streams', pane('13'));
+    surface.connect();
+    const ws = MockSocket.instances[0];
+    ws.open();
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'connected', value: create(ConnectedSchema, { cols: 80, rows: 24 }) },
+        }),
+      ),
+    );
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: {
+            case: 'inlineImage',
+            value: create(InlineImageSchema, {
+              imageId: 1n,
+              format: 'png',
+              width: 4,
+              height: 4,
+              data: new Uint8Array([1, 2]),
+              col: 0,
+              row: 0,
+            }),
+          },
+        }),
+      ),
+    );
+    await vi.waitFor(() => expect(surface.imageCount).toBe(0));
+    expect(surface.status).toBe('connected');
     surface.dispose();
     vi.useRealTimers();
   });
