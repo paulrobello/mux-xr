@@ -10,6 +10,7 @@ import {
   OutputSchema,
   ResizeSchema,
   ServerMessageSchema,
+  ShutdownSchema,
 } from '../src/terminal/vendor/terminal_pb';
 
 const fakeWrites: Uint8Array[] = [];
@@ -700,6 +701,91 @@ describe('terminal surface lifecycle', () => {
     expect(surface.error).toContain('bad_session');
     surface.dispose();
     vi.useRealTimers();
+  });
+
+  it('keeps the stream open and shows a payload_too_large error to the user', async () => {
+    vi.useFakeTimers();
+    const { createTerminalSurface } = await import('../src/terminal/surface');
+    const surface = createTerminalSurface('http://inputdrop.test/streams', pane('21'));
+    surface.connect();
+    const ws = MockSocket.instances[0];
+    ws.open();
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'connected', value: create(ConnectedSchema, { cols: 80, rows: 24 }) },
+        }),
+      ),
+    );
+    expect(surface.status).toBe('connected');
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: {
+            case: 'error',
+            value: create(ErrorSchema, {
+              code: 'payload_too_large',
+              message: 'paste over 256 KiB dropped',
+            }),
+          },
+        }),
+      ),
+    );
+    expect(surface.status).toBe('connected');
+    expect(surface.error).toContain('payload_too_large');
+    // The same socket keeps working: a later resize applies untouched.
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'resize', value: create(ResizeSchema, { cols: 100, rows: 30 }) },
+        }),
+      ),
+    );
+    expect(surface.cols).toBe(100);
+    expect(surface.status).toBe('connected');
+    surface.dispose();
+    vi.useRealTimers();
+  });
+
+  it('surfaces the shutdown reason when the stream ends', async () => {
+    vi.useFakeTimers();
+    const { createTerminalSurface } = await import('../src/terminal/surface');
+    const surface = createTerminalSurface('http://inputdrop.test/streams', pane('22'));
+    surface.connect();
+    const ws = MockSocket.instances[0];
+    ws.open();
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: { case: 'connected', value: create(ConnectedSchema, { cols: 80, rows: 24 }) },
+        }),
+      ),
+    );
+    ws.message(
+      frame(
+        create(ServerMessageSchema, {
+          message: {
+            case: 'shutdown',
+            value: create(ShutdownSchema, { reason: 'mux connection lost' }),
+          },
+        }),
+      ),
+    );
+    expect(surface.status).toBe('exited');
+    expect(surface.error).toBe('mux connection lost');
+    surface.dispose();
+    vi.useRealTimers();
+  });
+
+  it('sends session ids in the streamer-allowed form', async () => {
+    const { paneWebSocketURL } = await import('../src/terminal/surface');
+    for (const id of ['0', '1', '7', '42', '007', '999999999']) {
+      const url = new URL(paneWebSocketURL('http://s.test/streams', `pane-${id}`));
+      expect(url.searchParams.get('session')).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    }
+    expect(
+      new URL(paneWebSocketURL('http://s.test/streams', '%3')).searchParams.get('session'),
+    ).toBe('pane-3');
   });
 
   it('rejects resize while disconnected or read-only and normalizes pane URL', async () => {

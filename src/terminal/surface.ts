@@ -402,36 +402,37 @@ export function createTerminalSurface(
     const current = socket;
     socket = null;
     current?.close();
-    clearInputDropNotice();
+    clearInputNotice();
     setStatus(nextStatus);
   };
   const failProtocol = (message: string): void => {
     error = message.slice(0, 256);
     stopStream('error');
   };
-  // `error` with code input_dropped keeps the connection (docs/STREAMING.md, Input Drops);
-  // hold the text in the bounded error slot briefly so the user sees why input went missing.
-  const INPUT_DROPPED_NOTICE_MS = 8000;
-  let inputDropNotice: ReturnType<typeof setTimeout> | null = null;
-  const clearInputDropNotice = (): void => {
-    if (inputDropNotice) {
-      clearTimeout(inputDropNotice);
-      inputDropNotice = null;
+  // `error` with code input_dropped or payload_too_large keeps the connection
+  // (docs/STREAMING.md, Input Drops); hold the text in the bounded error slot briefly
+  // so the user sees why input went missing.
+  const INPUT_NOTICE_MS = 8000;
+  let inputNotice: ReturnType<typeof setTimeout> | null = null;
+  const clearInputNotice = (): void => {
+    if (inputNotice) {
+      clearTimeout(inputNotice);
+      inputNotice = null;
     }
   };
-  const showInputDropped = (message: string): void => {
+  const showInputNotice = (message: string): void => {
     if (error !== message) {
       error = message;
       notify();
     }
-    clearInputDropNotice();
-    inputDropNotice = setTimeout(() => {
-      inputDropNotice = null;
+    clearInputNotice();
+    inputNotice = setTimeout(() => {
+      inputNotice = null;
       if (error === message) {
         error = null;
         notify();
       }
-    }, INPUT_DROPPED_NOTICE_MS);
+    }, INPUT_NOTICE_MS);
   };
   const send = (message: Parameters<typeof encodeClientMessage>[0]): boolean => {
     if (!ready || readonly || !socket || socket.readyState !== WebSocket.OPEN) return false;
@@ -576,14 +577,17 @@ export function createTerminalSurface(
       }
       case 'shutdown':
         ready = false;
+        // The reason is the streamer's only text for why the stream ended ("mux connection lost");
+        // the error slot shows it on the exited pane.
+        if (msg.message.value.reason) error = msg.message.value.reason.slice(0, 256);
         setStatus('exited');
         ws.close();
         break;
       case 'error': {
         const value = msg.message.value;
         const text = value.code ? `${value.code}: ${value.message}` : value.message;
-        if (value.code === 'input_dropped') {
-          showInputDropped(text);
+        if (value.code === 'input_dropped' || value.code === 'payload_too_large') {
+          showInputNotice(text);
           break;
         }
         failProtocol(text);
@@ -887,7 +891,7 @@ export function createTerminalSurface(
       ready = false;
       generation += 1;
       if (retry) clearTimeout(retry);
-      clearInputDropNotice();
+      clearInputNotice();
       cancelPaint();
       const current = socket;
       socket = null;

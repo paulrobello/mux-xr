@@ -16,8 +16,11 @@ import { paneWebSocketURL, terminalKeyBytes } from '../src/terminal/surface';
 import {
   ClientMessageSchema,
   ConnectedSchema,
+  InlineImageSchema,
   InputSchema,
+  ScreenClearedSchema,
   ServerMessageSchema,
+  ShellIntegrationEventSchema,
 } from '../src/terminal/vendor/terminal_pb';
 
 describe('terminal protocol framing', () => {
@@ -209,5 +212,166 @@ describe('chunkUtf8ByBytes', () => {
       expect(chunk.startsWith('\u{1F600}')).toBe(true);
     }
     expect(chunks.join('')).toBe(text);
+  });
+});
+
+describe('stream-format adoption (0.105 through 0.108)', () => {
+  const frame = (payload: Uint8Array): ArrayBuffer => {
+    const bytes = new Uint8Array(payload.length + 1);
+    bytes[0] = 0;
+    bytes.set(payload, 1);
+    return bytes.buffer;
+  };
+
+  it('decodes InlineImage with cell sizing and at native size', () => {
+    const sized = decodeServerMessage(
+      frame(
+        toBinary(
+          ServerMessageSchema,
+          create(ServerMessageSchema, {
+            message: {
+              case: 'inlineImage',
+              value: create(InlineImageSchema, {
+                imageId: 7n,
+                format: 'png',
+                width: 640,
+                height: 480,
+                data: new Uint8Array([137, 80, 78, 71]),
+                col: 3,
+                row: 5,
+                cols: 40,
+                rows: 12,
+              }),
+            },
+          }),
+        ),
+      ),
+    );
+    expect(sized.message.case).toBe('inlineImage');
+    if (sized.message.case !== 'inlineImage') return;
+    expect(sized.message.value.col).toBe(3);
+    expect(sized.message.value.row).toBe(5);
+    expect(sized.message.value.cols).toBe(40);
+    expect(sized.message.value.rows).toBe(12);
+
+    const native = decodeServerMessage(
+      frame(
+        toBinary(
+          ServerMessageSchema,
+          create(ServerMessageSchema, {
+            message: {
+              case: 'inlineImage',
+              value: create(InlineImageSchema, {
+                imageId: 8n,
+                format: 'rgba',
+                width: 320,
+                height: 240,
+                data: new Uint8Array(16),
+                col: 1,
+                row: 2,
+              }),
+            },
+          }),
+        ),
+      ),
+    );
+    expect(native.message.case).toBe('inlineImage');
+    if (native.message.case !== 'inlineImage') return;
+    expect(native.message.value.cols).toBeUndefined();
+    expect(native.message.value.rows).toBeUndefined();
+  });
+
+  it('decodes ScreenCleared with the 0.107.0 fields and with them all default', () => {
+    const cleared = decodeServerMessage(
+      frame(
+        toBinary(
+          ServerMessageSchema,
+          create(ServerMessageSchema, {
+            message: {
+              case: 'screenCleared',
+              value: create(ScreenClearedSchema, {
+                includeScrollback: true,
+                linesDropped: 12n,
+                screenTopRow: 40n,
+                alternate: true,
+              }),
+            },
+          }),
+        ),
+      ),
+    );
+    expect(cleared.message.case).toBe('screenCleared');
+    if (cleared.message.case !== 'screenCleared') return;
+    expect(cleared.message.value.includeScrollback).toBe(true);
+    expect(cleared.message.value.linesDropped).toBe(12n);
+    expect(cleared.message.value.screenTopRow).toBe(40n);
+    expect(cleared.message.value.alternate).toBe(true);
+
+    // Proto3 scalars at their default are absent on the wire: a payload without the
+    // 0.107.0 fields still decodes, with zeros.
+    const minimal = decodeServerMessage(
+      frame(
+        toBinary(
+          ServerMessageSchema,
+          create(ServerMessageSchema, {
+            message: {
+              case: 'screenCleared',
+              value: create(ScreenClearedSchema, {
+                includeScrollback: false,
+                linesDropped: 0n,
+                screenTopRow: 0n,
+                alternate: false,
+              }),
+            },
+          }),
+        ),
+      ),
+    );
+    expect(minimal.message.case).toBe('screenCleared');
+    if (minimal.message.case !== 'screenCleared') return;
+    expect(minimal.message.value.linesDropped).toBe(0n);
+    expect(minimal.message.value.screenTopRow).toBe(0n);
+    expect(minimal.message.value.alternate).toBe(false);
+  });
+
+  it('decodes ShellIntegrationEvent cursor_col and still decodes without it', () => {
+    const withCol = decodeServerMessage(
+      frame(
+        toBinary(
+          ServerMessageSchema,
+          create(ServerMessageSchema, {
+            message: {
+              case: 'shellIntegrationEvent',
+              value: create(ShellIntegrationEventSchema, {
+                eventType: 'command_start',
+                cursorLine: 100n,
+                cursorCol: 8n,
+              }),
+            },
+          }),
+        ),
+      ),
+    );
+    expect(withCol.message.case).toBe('shellIntegrationEvent');
+    if (withCol.message.case !== 'shellIntegrationEvent') return;
+    expect(withCol.message.value.cursorLine).toBe(100n);
+    expect(withCol.message.value.cursorCol).toBe(8n);
+
+    const without = decodeServerMessage(
+      frame(
+        toBinary(
+          ServerMessageSchema,
+          create(ServerMessageSchema, {
+            message: {
+              case: 'shellIntegrationEvent',
+              value: create(ShellIntegrationEventSchema, { eventType: 'prompt_start' }),
+            },
+          }),
+        ),
+      ),
+    );
+    expect(without.message.case).toBe('shellIntegrationEvent');
+    if (without.message.case !== 'shellIntegrationEvent') return;
+    expect(without.message.value.cursorCol).toBeUndefined();
   });
 });

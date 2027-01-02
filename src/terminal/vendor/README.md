@@ -2,12 +2,12 @@
 
 The modules here are vendored from Paul Robello's MIT-licensed
 `par-term-emu-core-rust` web frontend at the core release pinned in the
-project-root `core-release.json` (currently v0.104.0, commit
-`40cde7f59fcb04dd309805da833fb7a61ac0a930`).
+project-root `core-release.json` (currently v0.108.0, commit
+`cd3f5e681008c15854aca2eb9544f6bb494bd1ea`).
 
 - `terminal_pb.ts` is the generated `protoc-gen-es` schema, byte-identical
   to the binding at that tag. SHA-256:
-  `7d1ea02ae0d845538d0de80183ae1dab6e8158ae30819d26e246db5b42362257`.
+  `95057d60df1077932419bc779e6bd6dc20ff369d34e14aca59377ebbf33226a3`.
 - `cell-border-geometry.ts` and `cell-border-grid.ts` are the core's
   TypeScript border client (geometry engine and buffer-row state), pinned
   to the same tag; the geometry is held to the core's committed golden
